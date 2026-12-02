@@ -1,6 +1,7 @@
 package com.crab.overlay;
 
 import android.app.ActivityManager;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -28,10 +29,12 @@ import android.view.ViewConfiguration;
 import android.view.WindowManager;
 
 import java.util.ArrayDeque;
+import java.util.Calendar;
 import java.util.Random;
 
 public class CrabService extends Service implements Choreographer.FrameCallback {
     static final String ACTION_TOGGLE_PIN = "com.crab.overlay.TOGGLE_PIN";
+    static final String ACTION_TOGGLE_SLEEP = "com.crab.overlay.TOGGLE_SLEEP";
     static final String ACTION_STOP = "com.crab.overlay.STOP";
     static final String CHANNEL = "crab";
     static final int NOTIF_ID = 1;
@@ -46,7 +49,8 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     private float d;
     private int w, h, slop;
     private float px, py, tx, ty;
-    private boolean walking, pinned, dragging, moved, attached;
+    private boolean walking, pinned, dragging, moved, attached, sleepMode, sleeping;
+    private int sw, sh;
     private long pauseUntil;
     private float downX, downY, startPx, startPy;
     private long lastNanos, fpsStart, lastStats;
@@ -57,7 +61,8 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         @Override
         public void run() {
             dragging = false;
-            setPinned(!pinned);
+            if (sleepMode) setSleep(false);
+            else setPinned(!pinned);
             crab.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         }
     };
@@ -68,6 +73,8 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         d = getResources().getDisplayMetrics().density;
         w = (int) (CrabView.W_DP * d);
         h = (int) (CrabView.H_DP * d);
+        sw = (int) (CrabView.SLEEP_W_DP * d);
+        sh = (int) (CrabView.SLEEP_H_DP * d);
         slop = ViewConfiguration.get(this).getScaledTouchSlop();
 
         createChannel();
@@ -120,7 +127,9 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
                 stopForeground(true);
                 stopSelf();
             } else if (ACTION_TOGGLE_PIN.equals(intent.getAction()) && attached) {
-                setPinned(!pinned);
+                if (!sleepMode) setPinned(!pinned);
+            } else if (ACTION_TOGGLE_SLEEP.equals(intent.getAction()) && attached) {
+                setSleep(!sleepMode);
             }
         }
         return START_STICKY;
@@ -146,7 +155,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
                 if (!moved && Math.hypot(ev.getRawX() - downX, ev.getRawY() - downY) > slop) {
                     moved = true;
                     handler.removeCallbacks(longPress);
-                    if (!pinned) {
+                    if (!pinned && !sleepMode) {
                         dragging = true;
                         walking = false;
                     }
@@ -169,6 +178,84 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
                 return true;
         }
         return false;
+    }
+
+    private void bedStep(float dt) {
+        if (sleeping) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        float gx = 0, gy = Math.max(0, dm.heightPixels - h);
+        walking = true;
+        float dx = gx - px, dy = gy - py;
+        float dist = (float) Math.hypot(dx, dy);
+        float step = 90 * d * dt;
+        if (dist <= step) {
+            enterBed(dm);
+        } else {
+            px += dx / dist * step;
+            py += dy / dist * step;
+            applyPos();
+        }
+    }
+
+    private void enterBed(DisplayMetrics dm) {
+        sleeping = true;
+        walking = false;
+        px = 0;
+        py = Math.max(0, dm.heightPixels - sh);
+        lp.width = sw;
+        lp.height = sh;
+        lp.x = (int) px;
+        lp.y = (int) py;
+        try {
+            wm.updateViewLayout(crab, lp);
+        } catch (Exception ignored) {
+        }
+        crab.sleeping = true;
+        crab.sleepStart = SystemClock.uptimeMillis();
+    }
+
+    private void setSleep(boolean on) {
+        if (on == sleepMode) return;
+        sleepMode = on;
+        handler.removeCallbacks(longPress);
+        dragging = false;
+        if (on) {
+            sleeping = false;
+            walking = true;
+        } else {
+            if (sleeping) {
+                sleeping = false;
+                crab.sleeping = false;
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                px = 0;
+                py = Math.max(0, dm.heightPixels - h);
+                lp.width = w;
+                lp.height = h;
+                lp.x = (int) px;
+                lp.y = (int) py;
+                try {
+                    wm.updateViewLayout(crab, lp);
+                } catch (Exception ignored) {
+                }
+            }
+            walking = false;
+            pauseUntil = SystemClock.uptimeMillis() + 1200;
+        }
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(NOTIF_ID, buildNotification());
+    }
+
+    private void readAlarm() {
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        AlarmManager.AlarmClockInfo ai = am.getNextAlarmClock();
+        if (ai == null) {
+            crab.alarmHour = -1;
+            return;
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(ai.getTriggerTime());
+        crab.alarmHour = cal.get(Calendar.HOUR_OF_DAY);
+        crab.alarmMinute = cal.get(Calendar.MINUTE);
     }
 
     private void setPinned(boolean p) {
@@ -245,15 +332,17 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         float dt = lastNanos == 0 ? 0f : Math.min(0.1f, (ns - lastNanos) / 1e9f);
         lastNanos = ns;
 
-        if (!pinned && !dragging) move(dt, now);
+        if (sleepMode) bedStep(dt);
+        else if (!pinned && !dragging) move(dt, now);
 
         while (!clicks.isEmpty() && now - clicks.peekFirst() > 1000) clicks.pollFirst();
         if (now - lastStats > 1000) {
             lastStats = now;
             stats2 = readStats();
+            readAlarm();
         }
 
-        crab.walking = walking && !pinned && !dragging;
+        crab.walking = walking && !dragging && !sleeping && (sleepMode || !pinned);
         crab.line1 = (pinned ? "[FIX] " : "") + "FPS " + fps + "  CPS " + clicks.size();
         crab.line2 = stats2;
         crab.invalidate();
@@ -301,7 +390,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
                 : new Notification.Builder(this);
         return nb.setSmallIcon(R.drawable.ic_crab)
                 .setContentTitle("Крабик")
-                .setContentText(pinned ? "Закреплён на месте" : "Гуляет по экрану")
+                .setContentText(sleepMode ? "Спит" : (pinned ? "Закреплён на месте" : "Гуляет по экрану"))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(icon,

@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Перетащи краба пальцем.\nДолгое нажатие на краба: закрепить или открепить.\nНад крабом показываются FPS, CPS, заряд, температура и RAM.\nЗакрепить и остановить можно и из шторки уведомлений.");
+        info.setText("Перетащи краба пальцем.\nДолгое нажатие на краба: закрепить или открепить.\nНад крабом показываются FPS, CPS, заряд, температура и RAM.\nЗакрепить и остановить можно и из шторки уведомлений.\nРежим сна: краб идёт в угол, ложится в кровать и спит. Долгое нажатие на спящего краба будит его.");
         info.setTextSize(15);
         info.setPadding(0, pad / 2, 0, pad / 2);
         root.addView(info);
@@ -60,6 +60,11 @@ public class MainActivity extends Activity {
         stop.setOnClickListener(v -> stopService(new Intent(this, CrabService.class)));
         root.addView(stop);
 
+        Button sleep = new Button(this);
+        sleep.setText("Режим сна (вкл/выкл)");
+        sleep.setOnClickListener(v -> sendAction(CrabService.ACTION_TOGGLE_SLEEP));
+        root.addView(sleep);
+
         setContentView(root);
     }
 
@@ -69,6 +74,16 @@ public class MainActivity extends Activity {
         status.setText(Settings.canDrawOverlays(this)
                 ? "Разрешение: есть"
                 : "Разрешение: нет, нажми кнопку 1");
+    }
+
+    private void sendAction(String action) {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Сначала дай разрешение (кнопка 1)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent i = new Intent(this, CrabService.class).setAction(action);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
     }
 
     private void startCrab() {
