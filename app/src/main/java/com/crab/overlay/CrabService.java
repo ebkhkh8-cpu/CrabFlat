@@ -98,6 +98,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
 
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         crab = new CrabView(this);
+        crab.look.load(sp);
 
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -340,6 +341,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             lastStats = now;
             stats2 = readStats();
             readAlarm();
+            crab.look.load(getSharedPreferences("crab", MODE_PRIVATE));
         }
 
         crab.walking = walking && !dragging && !sleeping && (sleepMode || !pinned);
