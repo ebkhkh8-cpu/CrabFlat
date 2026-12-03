@@ -25,6 +25,7 @@ import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 
@@ -56,6 +57,9 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     private long lastNanos, fpsStart, lastStats;
     private int frames, fps;
     private String stats2 = "";
+    private boolean saving;
+    private View sheet;
+    private final Runnable slowFrame = () -> doFrame(System.nanoTime());
 
     private final Runnable longPress = new Runnable() {
         @Override
@@ -333,11 +337,19 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         float dt = lastNanos == 0 ? 0f : Math.min(0.1f, (ns - lastNanos) / 1e9f);
         lastNanos = ns;
 
-        if (sleepMode) bedStep(dt);
-        else if (!pinned && !dragging) move(dt, now);
+        saving = CloudSave.isOn(getSharedPreferences("crab", MODE_PRIVATE));
+        if (sleepMode) {
+            // в режиме сбережения краб сразу ложится в кровать
+            if (saving && !sleeping) enterBed(getResources().getDisplayMetrics());
+            else bedStep(dt);
+        } else if (saving) {
+            walking = false;
+        } else if (!pinned && !dragging) {
+            move(dt, now);
+        }
 
         while (!clicks.isEmpty() && now - clicks.peekFirst() > 1000) clicks.pollFirst();
-        if (now - lastStats > 1000) {
+        if (now - lastStats > (saving ? 10000 : 1000)) {
             lastStats = now;
             stats2 = readStats();
             readAlarm();
@@ -345,11 +357,40 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         }
 
         crab.walking = walking && !dragging && !sleeping && (sleepMode || !pinned);
-        crab.line1 = (pinned ? "[FIX] " : "") + "FPS " + fps + "  CPS " + clicks.size();
+        crab.line1 = saving ? "КлаудСбережение"
+                : (pinned ? "[FIX] " : "") + "FPS " + fps + "  CPS " + clicks.size();
         crab.line2 = stats2;
         crab.invalidate();
 
-        Choreographer.getInstance().postFrameCallback(this);
+        // в режиме сбережения рисуем 2 раза в секунду вместо каждого кадра
+        if (saving) handler.postDelayed(slowFrame, 500);
+        else Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    private void showSheet() {
+        if (sheet != null) return;
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                lp.type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM;
+        sheet = CloudSheet.build(this, () -> {
+            removeSheet();
+            CloudSave.enable(this);
+        }, this::removeSheet);
+        try {
+            wm.addView(sheet, p);
+        } catch (Exception e) {
+            sheet = null;
+        }
+    }
+
+    private void removeSheet() {
+        if (sheet == null) return;
+        try {
+            wm.removeView(sheet);
+        } catch (Exception ignored) {
+        }
+        sheet = null;
     }
 
     private String readStats() {
@@ -362,6 +403,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             level = s > 0 ? l * 100 / s : l;
             temp = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
         }
+        if (CloudSave.check(this, b)) showSheet();
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
@@ -405,6 +447,8 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     public void onDestroy() {
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(longPress);
+        handler.removeCallbacks(slowFrame);
+        removeSheet();
         if (attached) {
             try {
                 wm.removeView(crab);

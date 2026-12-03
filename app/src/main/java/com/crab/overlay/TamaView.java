@@ -156,6 +156,7 @@ public class TamaView extends View {
         pt.setTextSize(11 * d);
         pt.setTextAlign(Paint.Align.CENTER);
         c.drawText(sad ? "Хочет " + WANTS[low] : "Всё хорошо", w / 2f, h - 32 * d, pt);
-        postInvalidateOnAnimation();
+        if (CloudSave.isOn(sp) && action == 0) postInvalidateDelayed(500);
+        else postInvalidateOnAnimation();
     }
 }

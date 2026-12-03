@@ -3,6 +3,13 @@ package com.crab.overlay;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
+import android.view.WindowManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -10,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputFilter;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -24,9 +32,6 @@ import java.util.function.IntConsumer;
 
 public class MainActivity extends Activity {
     private static final String CODE = "ClawdBinnary98";
-    private static final int ON = 0xFFD97757;
-    private static final int OFF = 0xFF3A3A3A;
-
     private static final String[] ACC_NAMES = {
             "Кошачьи ушки", "Очки", "Тёмные очки", "Шляпа пирата", "Корона", "Наушники",
             "Чулки", "Бабочка", "Цилиндр", "Шляпа мага", "Шапка Деда Мороза", "Шарф", "Усы"};
@@ -49,7 +54,18 @@ public class MainActivity extends Activity {
     private final Button[] accButtons = new Button[ACC_NAMES.length];
     private final Button[] devButtons = new Button[DEV_NAMES.length];
     private final Button[] flagButtons = new Button[FLAG_NAMES.length];
-    private final Button[] tabs = new Button[4];
+    private IslandBar island;
+    private int uiStyle;
+    private TextView greeting, petInfo;
+    private Button cloudButton, materialButton, glassButton;
+    private Dialog sheetDialog;
+    private final BroadcastReceiver battery = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (CloudSave.check(MainActivity.this, i)) showCloudSheet();
+            refreshCloud();
+        }
+    };
     private final View[] pages = new View[5];
     private SharedPreferences sp;
     private TextView status, devStatus;
@@ -82,6 +98,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         sp = getSharedPreferences("crab", MODE_PRIVATE);
         look.load(sp);
+        uiStyle = Ui.style(sp);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -96,21 +113,118 @@ public class MainActivity extends Activity {
         root.addView(content, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout bar = new LinearLayout(this);
-        String[] tn = {"Главная", "Комната Clawd", "Режим Тамагочи", "Мини-игры"};
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            Button tb = button(tn[i], v -> setTab(idx));
-            tb.setTextSize(11);
-            tabs[i] = tb;
-            bar.addView(tb, new LinearLayout.LayoutParams(0, dp(56), 1f));
-        }
-        root.addView(bar);
+        island = new IslandBar(this, uiStyle, this::setTab);
+        root.addView(island);
 
+        root.setBackground(Ui.background(uiStyle));
+        getWindow().setStatusBarColor(uiStyle == Ui.GLASS ? 0xFF0B2239 : 0xFF1A1412);
+        getWindow().setNavigationBarColor(uiStyle == Ui.GLASS ? 0xFF1B4B5A : 0xFF1A1412);
         setContentView(root);
+        Ui.applyAll(content, uiStyle);
+        refreshStyleButtons();
         refreshDev();
         refresh();
-        setTab(0);
+        if (getIntent().getBooleanExtra("settings", false)) {
+            getIntent().removeExtra("settings");
+            openSettings();
+        } else {
+            setTab(0);
+        }
+        if (userName().isEmpty()) askName();
+    }
+
+    private String userName() {
+        return sp.getString("user_name", "");
+    }
+
+    private void askName() {
+        final EditText et = new EditText(this);
+        et.setSingleLine(true);
+        et.setHint("Твоё имя");
+        et.setText(userName());
+        et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+        boolean first = userName().isEmpty();
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(first ? "Привет! Как тебя зовут?" : "Новое имя")
+                .setView(et)
+                .setCancelable(!first)
+                .setPositiveButton("Готово", null)
+                .create();
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String n = et.getText().toString().trim();
+            if (n.isEmpty()) {
+                et.setError("Введи имя");
+                return;
+            }
+            sp.edit().putString("user_name", n).apply();
+            refreshTexts();
+            dlg.dismiss();
+        });
+    }
+
+    private void refreshTexts() {
+        String n = userName();
+        greeting.setText(n.isEmpty() ? "Привет!" : "Привет, " + n + "!");
+        petInfo.setText("Погладь краба пальцем  •  ❤ " + sp.getInt("pets", 0)
+                + "  •  🍪 " + sp.getInt("cookies", 0));
+    }
+
+    private void count(String key) {
+        sp.edit().putInt(key, sp.getInt(key, 0) + 1).apply();
+        refreshTexts();
+    }
+
+    private void setStyle(int style) {
+        if (style == uiStyle) return;
+        sp.edit().putInt("ui_style", style).apply();
+        getIntent().putExtra("settings", true);
+        recreate();
+    }
+
+    private void refreshStyleButtons() {
+        Ui.button(materialButton, uiStyle, uiStyle == Ui.MATERIAL);
+        Ui.button(glassButton, uiStyle, uiStyle == Ui.GLASS);
+    }
+
+    private void refreshCloud() {
+        boolean on = CloudSave.isOn(sp);
+        cloudButton.setVisibility(on ? View.VISIBLE : View.GONE);
+        WindowManager.LayoutParams a = getWindow().getAttributes();
+        float target = on ? 0.2f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        if (a.screenBrightness != target) {
+            a.screenBrightness = target;
+            getWindow().setAttributes(a);
+        }
+    }
+
+    private void showCloudSheet() {
+        if (sheetDialog != null) return;
+        Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dlg.setCancelable(false);
+        dlg.setContentView(CloudSheet.build(this, () -> {
+            closeSheet();
+            CloudSave.enable(this);
+            refreshCloud();
+        }, this::closeSheet));
+        Window win = dlg.getWindow();
+        win.setBackgroundDrawable(new ColorDrawable(0));
+        win.setGravity(Gravity.BOTTOM);
+        dlg.show();
+        win.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
+        sheetDialog = dlg;
+    }
+
+    private void closeSheet() {
+        if (sheetDialog != null && sheetDialog.isShowing()) sheetDialog.dismiss();
+        sheetDialog = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeSheet();
+        super.onDestroy();
     }
 
     private View buildHome() {
@@ -123,10 +237,29 @@ public class MainActivity extends Activity {
         top.addView(button("⚙ Настройки", v -> openSettings()));
         l.addView(top);
 
+        greeting = new TextView(this);
+        greeting.setTextSize(24);
+        l.addView(greeting);
+
+        cloudButton = button("☁ КлаудСбережение включено — выключить", v -> {
+            CloudSave.disable(this);
+            refreshCloud();
+        });
+        l.addView(cloudButton);
+
         homeCrab = new CrabPreviewView(this, look);
         homeCrab.walking = true;
         l.addView(homeCrab, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        homeCrab.enablePetting(() -> count("pets"));
+        petInfo = new TextView(this);
+        petInfo.setGravity(Gravity.CENTER);
+        l.addView(petInfo);
+        refreshTexts();
+        l.addView(button("🍪 Покормить печенькой", v -> {
+            if (homeCrab.feed()) count("cookies");
+        }));
 
         status = new TextView(this);
         status.setTextSize(15);
@@ -182,6 +315,16 @@ public class MainActivity extends Activity {
         });
         l.addView(version);
 
+        l.addView(label("Стиль интерфейса"));
+        LinearLayout styles = new LinearLayout(this);
+        materialButton = button("Material 3", v -> setStyle(Ui.MATERIAL));
+        glassButton = button("Liquid Glass", v -> setStyle(Ui.GLASS));
+        styles.addView(materialButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        styles.addView(glassButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        l.addView(styles);
+        l.addView(button("Изменить имя", v -> askName()));
+        l.addView(button("Проверить окно КлаудСбережения", v -> showCloudSheet()));
+
         devStatus = new TextView(this);
         devStatus.setTextSize(15);
         l.addView(devStatus);
@@ -196,7 +339,9 @@ public class MainActivity extends Activity {
             refresh();
         });
         l.addView(devOffButton);
-        return l;
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        return sv;
     }
 
     private void askCode() {
@@ -287,6 +432,7 @@ public class MainActivity extends Activity {
         sv.addView(l);
 
         roomCrab = new CrabPreviewView(this, look);
+        roomCrab.enablePetting(() -> count("pets"));
         l.addView(roomCrab, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(240)));
 
@@ -375,17 +521,16 @@ public class MainActivity extends Activity {
     private void refresh() {
         look.save(sp);
         for (int i = 0; i < accButtons.length; i++) {
-            accButtons[i].setBackgroundColor(look.has(ACC_FLAGS[i]) ? ON : OFF);
+            Ui.button(accButtons[i], uiStyle, look.has(ACC_FLAGS[i]));
         }
         for (int i = 0; i < devButtons.length; i++) {
-            devButtons[i].setBackgroundColor(look.has(DEV_FLAGS[i]) ? ON : OFF);
+            Ui.button(devButtons[i], uiStyle, look.has(DEV_FLAGS[i]));
         }
         for (int i = 0; i < flagButtons.length; i++) {
             int id = (i == 4) ? 0 : i + 1;
-            flagButtons[i].setBackgroundColor(look.flag == id && !look.rgb ? ON : OFF);
+            Ui.button(flagButtons[i], uiStyle, look.flag == id && !look.rgb);
         }
-        rgbButton.setTextColor(0xFFFFFFFF);
-        rgbButton.setBackgroundColor(look.rgb ? ON : OFF);
+        Ui.button(rgbButton, uiStyle, look.rgb);
         if (roomCrab != null) roomCrab.invalidate();
         if (homeCrab != null) homeCrab.invalidate();
     }
@@ -407,10 +552,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < pages.length; i++) {
             pages[i].setVisibility(i == 4 ? View.VISIBLE : View.GONE);
         }
-        for (Button t : tabs) {
-            t.setBackgroundColor(OFF);
-            t.setTextColor(0xFFFFFFFF);
-        }
+        island.select(-1);
     }
 
     private void setTab(int i) {
@@ -418,10 +560,7 @@ public class MainActivity extends Activity {
         for (int k = 0; k < pages.length; k++) {
             pages[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
         }
-        for (int k = 0; k < 4; k++) {
-            tabs[k].setBackgroundColor(k == i ? ON : OFF);
-            tabs[k].setTextColor(0xFFFFFFFF);
-        }
+        island.select(i);
         if (i == 2 && dev()) tamaView.reload();
     }
 
@@ -429,11 +568,14 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         gameView.pause();
+        unregisterReceiver(battery);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        refreshCloud();
         status.setText(Settings.canDrawOverlays(this)
                 ? "Разрешение: есть"
                 : "Разрешение: нет, нажми кнопку 1");
