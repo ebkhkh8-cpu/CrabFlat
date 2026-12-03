@@ -52,6 +52,9 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     private float px, py, tx, ty;
     private boolean walking, pinned, dragging, moved, attached, sleepMode, sleeping;
     private int sw, sh;
+    private boolean showL1 = true, showL2 = true;
+    private String customLbl = "";
+    private long readingUntil, nextReadingAt;
     private long pauseUntil;
     private float downX, downY, startPx, startPy;
     private long lastNanos, fpsStart, lastStats;
@@ -344,7 +347,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             else bedStep(dt);
         } else if (saving) {
             walking = false;
-        } else if (!pinned && !dragging) {
+        } else if (!pinned && !dragging && now >= readingUntil) {
             move(dt, now);
         }
 
@@ -353,13 +356,27 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             lastStats = now;
             stats2 = readStats();
             readAlarm();
-            crab.look.load(getSharedPreferences("crab", MODE_PRIVATE));
+            SharedPreferences lsp = getSharedPreferences("crab", MODE_PRIVATE);
+            crab.look.load(lsp);
+            showL1 = lsp.getBoolean("lbl_l1", true);
+            showL2 = lsp.getBoolean("lbl_l2", true);
+            customLbl = lsp.getString("lbl_custom", "");
         }
 
         crab.walking = walking && !dragging && !sleeping && (sleepMode || !pinned);
+        String fpsLine = (pinned ? "[FIX] " : "") + "FPS " + fps + "  CPS " + clicks.size();
         crab.line1 = saving ? "КлаудСбережение"
-                : (pinned ? "[FIX] " : "") + "FPS " + fps + "  CPS " + clicks.size();
-        crab.line2 = stats2;
+                : (!customLbl.isEmpty() ? customLbl : (showL1 ? fpsLine : ""));
+        crab.line2 = showL2 ? stats2 : "";
+        if (nextReadingAt == 0) nextReadingAt = now + 20000;
+        if (!saving && !sleeping && !sleepMode && !dragging
+                && now >= nextReadingAt && now >= readingUntil) {
+            readingUntil = now + 4500;
+            nextReadingAt = readingUntil + 15000 + rnd.nextInt(30000);
+            walking = false;
+            pauseUntil = readingUntil;
+        }
+        crab.reading = !saving && !sleeping && !sleepMode && now < readingUntil;
         crab.invalidate();
 
         // в режиме сбережения рисуем 2 раза в секунду вместо каждого кадра

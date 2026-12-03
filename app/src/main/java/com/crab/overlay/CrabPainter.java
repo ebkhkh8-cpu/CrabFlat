@@ -11,6 +11,7 @@ public class CrabPainter {
     public static final int EYES_OPEN = 0;
     public static final int EYES_BLINK = 1;
     public static final int EYES_CHEVRON = 2;
+    public static final int EYES_READING = 3;
 
     private final Paint body = new Paint();
     private final Paint dark = new Paint();
@@ -22,7 +23,7 @@ public class CrabPainter {
 
     private Canvas cv;
     private float ox, oy, cell;
-    private int curColor;
+    private int curColor, curHat, curScarf, curSock;
 
     public CrabPainter() {
         dark.setColor(0xFF1A1A1A);
@@ -65,8 +66,12 @@ public class CrabPainter {
         int bc = look.rgb ? rgbColor() : look.color;
         this.curColor = bc;
         body.setColor(bc);
+        curHat = look.hatColor;
+        curScarf = look.scarfColor;
+        curSock = look.sockColor;
 
         int[] cols = {3, 5, 9, 11};
+        if (look.has(CrabLook.WINGS)) wings(bob);
         if (look.has(CrabLook.CAPE)) cape(bob);
         float armL = walking && phase == 0 ? -0.6f : 0f;
         float armR = walking && phase == 1 ? -0.6f : 0f;
@@ -102,6 +107,8 @@ public class CrabPainter {
         } else if (eyes == EYES_BLINK) {
             rc(dark, 4, 3.2f + bob, 1, 0.5f);
             rc(dark, 10, 3.2f + bob, 1, 0.5f);
+        } else if (eyes == EYES_READING) {
+            reading(bob);
         } else {
             chevrons(bob);
         }
@@ -122,6 +129,15 @@ public class CrabPainter {
         if (look.has(CrabLook.MILITARY)) military(bob);
         if (look.has(CrabLook.HALO)) halo(bob);
         if (look.has(CrabLook.HORNS)) horns(bob);
+        if (look.has(CrabLook.CAP)) cap(bob);
+        if (look.has(CrabLook.FLOWER)) flower(bob);
+        if (look.has(CrabLook.EYEPATCH)) eyepatch(bob);
+        if (look.has(CrabLook.BLUSH)) blush(bob);
+        if (look.has(CrabLook.TIE)) tie(bob);
+        if (look.has(CrabLook.ASTRO)) astro(bob);
+        if (look.has(CrabLook.NINJA)) ninja(bob);
+        if (look.has(CrabLook.LASER)) laser(bob);
+        if (look.has(CrabLook.CHAIN)) chain(bob);
     }
 
     private void chevrons(float bob) {
@@ -144,7 +160,7 @@ public class CrabPainter {
         int i = 0;
         while (y < bottom - 0.001f) {
             float y2 = Math.min(bottom, y + 0.5f);
-            p.setColor(i % 2 == 0 ? 0xFFF5F5F5 : 0xFFE91E63);
+            p.setColor(i % 2 == 0 ? 0xFFF5F5F5 : (curSock != 0 ? curSock : 0xFFE91E63));
             rc(p, col, y, 1, y2 - y);
             y = y2;
             i++;
@@ -190,7 +206,7 @@ public class CrabPainter {
     }
 
     private void pirate(float bob) {
-        p.setColor(0xFF1F1F1F);
+        p.setColor(hc(0xFF1F1F1F));
         poly(p, 3.2f, bob + 0.1f, 4.2f, bob - 2.4f, 10.8f, bob - 2.4f, 11.8f, bob + 0.1f);
         poly(p, 0.8f, bob - 0.6f, 2.4f, bob - 0.1f, 12.6f, bob - 0.1f, 14.2f, bob - 0.6f,
                 13.6f, bob + 0.5f, 1.4f, bob + 0.5f);
@@ -281,7 +297,7 @@ public class CrabPainter {
     }
 
     private void scarf(float bob) {
-        p.setColor(0xFF1976D2);
+        p.setColor(curScarf != 0 ? curScarf : 0xFF1976D2);
         rc(p, 2, 4.6f + bob, 11, 0.9f);
         rc(p, 9.6f, 5.4f + bob, 1.3f, 1.8f);
         p.setColor(0xFFFFFFFF);
@@ -299,7 +315,7 @@ public class CrabPainter {
     }
 
     private void tophat(float bob) {
-        p.setColor(0xFF111111);
+        p.setColor(hc(0xFF111111));
         rc(p, 4.5f, bob - 3.0f, 6, 3.0f);
         rc(p, 3.2f, bob - 0.5f, 8.6f, 0.7f);
         p.setColor(0xFFC62828);
@@ -307,7 +323,7 @@ public class CrabPainter {
     }
 
     private void wizard(float bob) {
-        p.setColor(0xFF5E35B1);
+        p.setColor(hc(0xFF5E35B1));
         poly(p, 4, bob + 0.1f, 7.5f, bob - 3.4f, 11, bob + 0.1f);
         p.setColor(0xFF4527A0);
         rc(p, 2.6f, bob - 0.3f, 9.8f, 0.7f);
@@ -317,7 +333,7 @@ public class CrabPainter {
     }
 
     private void santa(float bob) {
-        p.setColor(0xFFD32F2F);
+        p.setColor(hc(0xFFD32F2F));
         poly(p, 3.4f, bob + 0.1f, 4.6f, bob - 2.4f, 9.4f, bob - 3.0f, 11.6f, bob + 0.1f);
         p.setColor(0xFFFFFFFF);
         rc(p, 3.0f, bob - 0.5f, 9, 0.8f);
@@ -325,7 +341,7 @@ public class CrabPainter {
     }
 
     private void military(float bob) {
-        p.setColor(0xFF4B5320);
+        p.setColor(hc(0xFF4B5320));
         poly(p, 3.6f, bob + 0.1f, 4.3f, bob - 1.9f, 10.7f, bob - 1.9f, 11.4f, bob + 0.1f);
         p.setColor(0xFF343A16);
         rc(p, 3.5f, bob - 0.5f, 8, 0.7f);
@@ -346,5 +362,110 @@ public class CrabPainter {
         p.setColor(0xFFD32F2F);
         poly(p, 3.0f, bob + 0.2f, 3.2f, bob - 2.2f, 4.8f, bob + 0.1f);
         poly(p, 12.0f, bob + 0.2f, 11.8f, bob - 2.2f, 10.2f, bob + 0.1f);
+    }
+
+    private int hc(int def) {
+        return curHat != 0 ? curHat : def;
+    }
+
+    private void reading(float bob) {
+        long t = SystemClock.uptimeMillis();
+        float dx = (float) Math.sin(t / 380.0) * 0.35f;
+        rc(dark, 4 + dx, 3.3f + bob, 1, 1);
+        rc(dark, 10 + dx, 3.3f + bob, 1, 1);
+        p.setColor(0xFF263238);
+        rr(p, 5.3f, 4.6f + bob, 9.7f, 8.4f + bob, 0.3f);
+        p.setColor(0xFF90CAF9);
+        rr(p, 5.6f, 4.9f + bob, 9.4f, 8.1f + bob, 0.2f);
+        cv.save();
+        rect.set(X(5.6f), Y(4.9f + bob), X(9.4f), Y(8.1f + bob));
+        cv.clipRect(rect);
+        float off = (t / 500f) % 1f;
+        for (int i = 0; i < 5; i++) {
+            float yy = 4.9f + bob + (i - off) * 0.9f;
+            p.setColor(i % 2 == 0 ? 0xFFFFFFFF : 0xFF1E88E5);
+            rc(p, i % 2 == 0 ? 5.8f : 7.0f, yy, 2.2f, 0.5f);
+        }
+        cv.restore();
+    }
+
+    private void cap(float bob) {
+        p.setColor(hc(0xFF1565C0));
+        poly(p, 3.6f, bob + 0.1f, 4.4f, bob - 1.8f, 10.6f, bob - 1.8f, 11.4f, bob + 0.1f);
+        p.setColor(0xFF0D47A1);
+        rc(p, 3.0f, bob - 0.2f, 9, 0.6f);
+        cv.drawCircle(X(7.5f), Y(bob - 1.8f), cell * 0.3f, p);
+    }
+
+    private void flower(float bob) {
+        p.setColor(0xFFFF80AB);
+        float[][] o = {{-0.55f, 0}, {0.55f, 0}, {0, -0.55f}, {0, 0.55f}};
+        for (float[] q : o) cv.drawCircle(X(4.2f + q[0]), Y(bob - 0.7f + q[1]), cell * 0.4f, p);
+        p.setColor(0xFFFFEB3B);
+        cv.drawCircle(X(4.2f), Y(bob - 0.7f), cell * 0.3f, p);
+    }
+
+    private void eyepatch(float bob) {
+        p.setColor(0xFF111111);
+        rr(p, 3, 1.8f + bob, 6, 4.1f + bob, 0.4f);
+        st.setColor(0xFF111111);
+        st.setStrokeWidth(cell * 0.25f);
+        cv.drawLine(X(3), Y(2.2f + bob), X(2), Y(1.2f + bob), st);
+        cv.drawLine(X(6), Y(2.2f + bob), X(13), Y(1.2f + bob), st);
+    }
+
+    private void blush(float bob) {
+        p.setColor(0x77FF6F91);
+        cv.drawCircle(X(3.6f), Y(4.5f + bob), cell * 0.6f, p);
+        cv.drawCircle(X(11.4f), Y(4.5f + bob), cell * 0.6f, p);
+    }
+
+    private void tie(float bob) {
+        p.setColor(0xFF283593);
+        rc(p, 7.1f, 4.9f + bob, 0.8f, 0.5f);
+        poly(p, 7.1f, 5.4f + bob, 7.9f, 5.4f + bob, 8.2f, 6.8f + bob, 7.5f, 7.3f + bob, 6.8f, 6.8f + bob);
+    }
+
+    private void astro(float bob) {
+        rect.set(X(1.4f), Y(bob - 2.8f), X(13.6f), Y(bob + 6.4f));
+        p.setColor(0x2290CAF9);
+        cv.drawOval(rect, p);
+        st.setColor(0xFFECEFF1);
+        st.setStrokeWidth(cell * 0.35f);
+        cv.drawOval(rect, st);
+    }
+
+    private void ninja(float bob) {
+        p.setColor(0xFF212121);
+        rc(p, 2f, bob + 0.4f, 11, 0.9f);
+        poly(p, 13f, bob + 0.5f, 14.8f, bob - 0.4f, 14.6f, bob + 0.7f, 14.9f, bob + 1.8f, 13f, bob + 1.2f);
+        p.setColor(0xFFB0BEC5);
+        rc(p, 6.5f, bob + 0.5f, 2, 0.7f);
+    }
+
+    private void wings(float bob) {
+        p.setColor(0xFFF5F5F5);
+        poly(p, 2, 2 + bob, -1.8f, bob, -1.4f, 2 + bob, -2.2f, 3.2f + bob, 2, 4.5f + bob);
+        poly(p, 13, 2 + bob, 16.8f, bob, 16.4f, 2 + bob, 17.2f, 3.2f + bob, 13, 4.5f + bob);
+    }
+
+    private void laser(float bob) {
+        if ((SystemClock.uptimeMillis() / 250) % 2 == 0) {
+            st.setColor(0xCCFF1744);
+            st.setStrokeWidth(cell * 0.3f);
+            cv.drawLine(X(4.5f), Y(3.0f + bob), X(-2.5f), Y(3.4f + bob), st);
+            cv.drawLine(X(10.5f), Y(3.0f + bob), X(17.5f), Y(3.4f + bob), st);
+        }
+    }
+
+    private void chain(float bob) {
+        st.setColor(0xFFFFC107);
+        st.setStrokeWidth(cell * 0.25f);
+        path.reset();
+        path.moveTo(X(4.2f), Y(5.0f + bob));
+        path.quadTo(X(7.5f), Y(7.8f + bob), X(10.8f), Y(5.0f + bob));
+        cv.drawPath(path, st);
+        p.setColor(0xFFFFC107);
+        cv.drawCircle(X(7.5f), Y(6.5f + bob), cell * 0.45f, p);
     }
 }

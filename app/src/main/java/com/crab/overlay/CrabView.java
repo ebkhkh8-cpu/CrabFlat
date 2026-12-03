@@ -19,6 +19,7 @@ public class CrabView extends View {
     long sleepStart;
     int alarmHour = -1;
     int alarmMinute;
+    boolean reading;
     String line1 = "";
     String line2 = "";
     final CrabLook look = new CrabLook();
@@ -75,7 +76,8 @@ public class CrabView extends View {
 
         boolean blink = (t % 4000) < 130;
         painter.draw(c, ox, oy, cell, look, walking, phase, bob,
-                blink ? CrabPainter.EYES_BLINK : CrabPainter.EYES_OPEN, true);
+                reading ? CrabPainter.EYES_READING
+                        : (blink ? CrabPainter.EYES_BLINK : CrabPainter.EYES_OPEN), true);
     }
 
     private void drawSleep(Canvas c) {

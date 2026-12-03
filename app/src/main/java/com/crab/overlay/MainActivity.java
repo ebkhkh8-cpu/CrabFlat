@@ -11,16 +11,21 @@ import android.graphics.drawable.ColorDrawable;
 import android.view.Window;
 import android.view.WindowManager;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.InputFilter;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -28,29 +33,42 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.function.IntConsumer;
 
 public class MainActivity extends Activity {
     private static final String CODE = "ClawdBinnary98";
     private static final String[] ACC_NAMES = {
             "Кошачьи ушки", "Очки", "Тёмные очки", "Шляпа пирата", "Корона", "Наушники",
-            "Чулки", "Бабочка", "Цилиндр", "Шляпа мага", "Шапка Деда Мороза", "Шарф", "Усы"};
+            "Чулки", "Бабочка", "Цилиндр", "Шляпа мага", "Шапка Деда Мороза", "Шарф", "Усы",
+            "Кепка", "Цветок", "Повязка на глаз", "Румянец", "Галстук"};
     private static final int[] ACC_FLAGS = {
             CrabLook.EARS, CrabLook.GLASSES, CrabLook.SUNGLASSES, CrabLook.PIRATE,
             CrabLook.CROWN, CrabLook.HEADPHONES, CrabLook.STOCKINGS, CrabLook.BOWTIE,
-            CrabLook.TOPHAT, CrabLook.WIZARD, CrabLook.SANTA, CrabLook.SCARF, CrabLook.MUSTACHE};
+            CrabLook.TOPHAT, CrabLook.WIZARD, CrabLook.SANTA, CrabLook.SCARF, CrabLook.MUSTACHE,
+            CrabLook.CAP, CrabLook.FLOWER, CrabLook.EYEPATCH, CrabLook.BLUSH, CrabLook.TIE};
     private static final String[] DEV_NAMES = {
-            "Шапка военного", "Нимб", "Рожки", "Монокль", "Плащ"};
+            "Шапка военного", "Нимб", "Рожки", "Монокль", "Плащ",
+            "Шлем космонавта", "Бандана ниндзя", "Крылья", "Лазерные глаза", "Золотая цепь"};
     private static final int[] DEV_FLAGS = {
-            CrabLook.MILITARY, CrabLook.HALO, CrabLook.HORNS, CrabLook.MONOCLE, CrabLook.CAPE};
+            CrabLook.MILITARY, CrabLook.HALO, CrabLook.HORNS, CrabLook.MONOCLE, CrabLook.CAPE,
+            CrabLook.ASTRO, CrabLook.NINJA, CrabLook.WINGS, CrabLook.LASER, CrabLook.CHAIN};
     private static final String[] FLAG_NAMES = {
             "Чехия", "Украина", "Россия", "Казахстан", "Без флага"};
     private static final int HEAD = CrabLook.EARS | CrabLook.PIRATE | CrabLook.CROWN
             | CrabLook.HEADPHONES | CrabLook.TOPHAT | CrabLook.WIZARD | CrabLook.SANTA
-            | CrabLook.MILITARY | CrabLook.HALO | CrabLook.HORNS;
-    private static final int EYEWEAR = CrabLook.GLASSES | CrabLook.SUNGLASSES | CrabLook.MONOCLE;
+            | CrabLook.MILITARY | CrabLook.HALO | CrabLook.HORNS | CrabLook.CAP
+            | CrabLook.FLOWER | CrabLook.ASTRO | CrabLook.NINJA;
+    private static final int EYEWEAR = CrabLook.GLASSES | CrabLook.SUNGLASSES | CrabLook.MONOCLE
+            | CrabLook.EYEPATCH;
 
     private final CrabLook look = new CrabLook();
+    private final CrabLook homeLook = new CrabLook();
+    private final ArrayList<CrabLook> friendLooks = new ArrayList<>();
+    private final ArrayList<String> friendCodes = new ArrayList<>();
+    private TextView nameLabel;
+    private Button removeFriend;
+    private int shownIdx = -1;
     private final Button[] accButtons = new Button[ACC_NAMES.length];
     private final Button[] devButtons = new Button[DEV_NAMES.length];
     private final Button[] flagButtons = new Button[FLAG_NAMES.length];
@@ -98,6 +116,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         sp = getSharedPreferences("crab", MODE_PRIVATE);
         look.load(sp);
+        loadFriends();
         uiStyle = Ui.style(sp);
 
         LinearLayout root = new LinearLayout(this);
@@ -227,6 +246,170 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+
+    // ---------- друзья ----------
+    private static final int[] SWATCH = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047,
+            0xFF1E88E5, 0xFF8E24AA, 0xFFEC407A, 0xFFFFFFFF, 0xFF212121};
+
+    private void loadFriends() {
+        String s = sp.getString("friends", "");
+        for (String line : s.split("\n")) {
+            CrabLook l = CrabLook.decode(line.trim());
+            if (l != null) {
+                friendCodes.add(line.trim());
+                friendLooks.add(l);
+            }
+        }
+    }
+
+    private void saveFriends() {
+        StringBuilder sb = new StringBuilder();
+        for (String c : friendCodes) sb.append(c).append('\n');
+        sp.edit().putString("friends", sb.toString()).apply();
+    }
+
+    private void updateHome() {
+        if (nameLabel == null || homeCrab == null) return;
+        if (shownIdx < 0 || shownIdx >= friendLooks.size()) {
+            shownIdx = -1;
+            homeLook.copyFrom(look);
+            nameLabel.setText("Твой Клод: " + look.name);
+            removeFriend.setVisibility(View.GONE);
+        } else {
+            homeLook.copyFrom(friendLooks.get(shownIdx));
+            nameLabel.setText("Друг: " + homeLook.name + "  (" + (shownIdx + 1) + "/" + friendLooks.size() + ")");
+            removeFriend.setVisibility(View.VISIBLE);
+        }
+        homeCrab.invalidate();
+    }
+
+    private void cycle(int dir) {
+        int n = friendLooks.size();
+        if (n == 0) {
+            Toast.makeText(this, "Друзей пока нет. Добавь по коду.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int total = n + 1;
+        int cur = ((shownIdx + 1) + dir + total) % total;
+        shownIdx = cur - 1;
+        updateHome();
+    }
+
+    private static String extractCode(String text) {
+        int i = text.indexOf("CLAWD1:");
+        if (i < 0) return null;
+        int e = i;
+        while (e < text.length() && !Character.isWhitespace(text.charAt(e))) e++;
+        return text.substring(i, e);
+    }
+
+    private void offerFriend(String code) {
+        final CrabLook l = CrabLook.decode(code);
+        if (l == null) {
+            Toast.makeText(this, "Код не распознан", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (friendCodes.contains(code)) {
+            Toast.makeText(this, "Этот друг уже добавлен", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Добавить друга")
+                .setMessage("Добавить Клода «" + l.name + "»?")
+                .setPositiveButton("Добавить", (dd, w) -> {
+                    friendCodes.add(code);
+                    friendLooks.add(l);
+                    saveFriends();
+                    shownIdx = friendLooks.size() - 1;
+                    updateHome();
+                    setTab(0);
+                })
+                .setNegativeButton("Нет", null)
+                .show();
+    }
+
+    private void askFriendCode() {
+        final EditText et = new EditText(this);
+        et.setHint("Вставь сообщение с кодом");
+        new AlertDialog.Builder(this)
+                .setTitle("Добавить друга")
+                .setView(et)
+                .setPositiveButton("OK", (dd, w) -> {
+                    String code = extractCode(et.getText().toString());
+                    if (code == null) {
+                        Toast.makeText(this, "Код не найден", Toast.LENGTH_SHORT).show();
+                    } else {
+                        offerFriend(code);
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private String shareText() {
+        return "Мой Клод «" + look.name + "»! Скопируй это сообщение целиком и открой приложение "
+                + "Крабик: появится окно «Добавить друга».\n" + look.encode();
+    }
+
+    private void shareCrab() {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT, shareText());
+        startActivity(Intent.createChooser(i, "Поделиться Клодом"));
+    }
+
+    private void copyCrab() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("clawd", shareText()));
+            sp.edit().putString("last_code", look.encode()).apply();
+            Toast.makeText(this, "Скопировано. Отправь другу.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return;
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() == 0) return;
+            CharSequence cs = cd.getItemAt(0).coerceToText(this);
+            if (cs == null) return;
+            String code = extractCode(cs.toString());
+            if (code == null || code.equals(sp.getString("last_code", ""))
+                    || code.equals(look.encode())) return;
+            sp.edit().putString("last_code", code).apply();
+            offerFriend(code);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private LinearLayout swatchRow(IntConsumer pick) {
+        LinearLayout row = new LinearLayout(this);
+        TextView auto = new TextView(this);
+        auto.setText("Авто");
+        auto.setTextSize(11);
+        auto.setGravity(Gravity.CENTER);
+        auto.setTextColor(0xFFFFFFFF);
+        auto.setBackgroundColor(0xFF555555);
+        auto.setOnClickListener(v -> pick.accept(0));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, dp(36), 1.6f);
+        ap.setMargins(dp(2), dp(2), dp(2), dp(2));
+        row.addView(auto, ap);
+        for (int c : SWATCH) {
+            View sw = new View(this);
+            sw.setBackgroundColor(c);
+            sw.setOnClickListener(v -> pick.accept(c));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            p.setMargins(dp(2), dp(2), dp(2), dp(2));
+            row.addView(sw, p);
+        }
+        return row;
+    }
+
     private View buildHome() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -247,10 +430,36 @@ public class MainActivity extends Activity {
         });
         l.addView(cloudButton);
 
-        homeCrab = new CrabPreviewView(this, look);
+        homeCrab = new CrabPreviewView(this, homeLook);
         homeCrab.walking = true;
-        l.addView(homeCrab, new LinearLayout.LayoutParams(
+        LinearLayout mid = new LinearLayout(this);
+        mid.setGravity(Gravity.CENTER_VERTICAL);
+        Button arrowL = button("<", v -> cycle(-1));
+        Button arrowR = button(">", v -> cycle(1));
+        mid.addView(arrowL, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        mid.addView(homeCrab, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        mid.addView(arrowR, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        l.addView(mid, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        nameLabel = new TextView(this);
+        nameLabel.setGravity(Gravity.CENTER);
+        nameLabel.setTextSize(16);
+        l.addView(nameLabel);
+        LinearLayout fr = new LinearLayout(this);
+        fr.addView(button("Добавить друга", v -> askFriendCode()),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        removeFriend = button("Удалить друга", v -> {
+            if (shownIdx >= 0) {
+                friendLooks.remove(shownIdx);
+                friendCodes.remove(shownIdx);
+                saveFriends();
+                shownIdx = -1;
+                updateHome();
+            }
+        });
+        fr.addView(removeFriend, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        l.addView(fr);
 
         homeCrab.enablePetting(() -> count("pets"));
         petInfo = new TextView(this);
@@ -323,6 +532,37 @@ public class MainActivity extends Activity {
         styles.addView(glassButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         l.addView(styles);
         l.addView(button("Изменить имя", v -> askName()));
+
+        l.addView(label("Надписи над Клодом"));
+        CheckBox cb1 = new CheckBox(this);
+        cb1.setText("Показывать FPS и CPS");
+        cb1.setChecked(sp.getBoolean("lbl_l1", true));
+        cb1.setOnCheckedChangeListener((cv, on) -> sp.edit().putBoolean("lbl_l1", on).apply());
+        l.addView(cb1);
+        CheckBox cb2 = new CheckBox(this);
+        cb2.setText("Показывать батарею и RAM");
+        cb2.setChecked(sp.getBoolean("lbl_l2", true));
+        cb2.setOnCheckedChangeListener((cv, on) -> sp.edit().putBoolean("lbl_l2", on).apply());
+        l.addView(cb2);
+        EditText custom = new EditText(this);
+        custom.setHint("Свой текст вместо FPS и CPS");
+        custom.setSingleLine(true);
+        custom.setText(sp.getString("lbl_custom", ""));
+        custom.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                sp.edit().putString("lbl_custom", e.toString()).apply();
+            }
+        });
+        l.addView(custom);
         l.addView(button("Проверить окно КлаудСбережения", v -> showCloudSheet()));
 
         devStatus = new TextView(this);
@@ -436,6 +676,35 @@ public class MainActivity extends Activity {
         l.addView(roomCrab, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(240)));
 
+        EditText nm = new EditText(this);
+        nm.setHint("Имя твоего Клода");
+        nm.setSingleLine(true);
+        nm.setText(look.name);
+        nm.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                String t = e.toString().trim();
+                look.name = t.isEmpty() ? "Clawd" : (t.length() > 20 ? t.substring(0, 20) : t);
+                look.save(sp);
+                updateHome();
+            }
+        });
+        l.addView(nm);
+        LinearLayout shr = new LinearLayout(this);
+        shr.addView(button("Поделиться Клодом", v -> shareCrab()),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        shr.addView(button("Скопировать", v -> copyCrab()),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        l.addView(shr);
+
         l.addView(label("Цвет"));
         picker = new ColorPickerView(this);
         picker.setColor(look.color);
@@ -452,6 +721,22 @@ public class MainActivity extends Activity {
             look.rgb = false;
             look.flag = 0;
             picker.setColor(look.color);
+            refresh();
+        }));
+
+        l.addView(label("Цвет шарфа"));
+        l.addView(swatchRow(c -> {
+            look.scarfColor = c;
+            refresh();
+        }));
+        l.addView(label("Цвет носков (чулок)"));
+        l.addView(swatchRow(c -> {
+            look.sockColor = c;
+            refresh();
+        }));
+        l.addView(label("Цвет шапок"));
+        l.addView(swatchRow(c -> {
+            look.hatColor = c;
             refresh();
         }));
 
@@ -532,7 +817,7 @@ public class MainActivity extends Activity {
         }
         Ui.button(rgbButton, uiStyle, look.rgb);
         if (roomCrab != null) roomCrab.invalidate();
-        if (homeCrab != null) homeCrab.invalidate();
+        updateHome();
     }
 
     private void refreshDev() {

@@ -1,6 +1,7 @@
 package com.crab.overlay;
 
 import android.content.SharedPreferences;
+import android.util.Base64;
 
 public class CrabLook {
     public static final int EARS = 1;
@@ -16,23 +17,47 @@ public class CrabLook {
     public static final int SANTA = 1024;
     public static final int SCARF = 2048;
     public static final int MUSTACHE = 4096;
+    public static final int CAP = 1 << 18;
+    public static final int FLOWER = 1 << 19;
+    public static final int EYEPATCH = 1 << 20;
+    public static final int BLUSH = 1 << 21;
+    public static final int TIE = 1 << 22;
     // developer-only
     public static final int MILITARY = 8192;
     public static final int HALO = 16384;
     public static final int HORNS = 32768;
     public static final int MONOCLE = 65536;
     public static final int CAPE = 131072;
+    public static final int ASTRO = 1 << 23;
+    public static final int NINJA = 1 << 24;
+    public static final int WINGS = 1 << 25;
+    public static final int LASER = 1 << 26;
+    public static final int CHAIN = 1 << 27;
 
-    public static final int DEV_MASK = MILITARY | HALO | HORNS | MONOCLE | CAPE;
+    public static final int DEV_MASK = MILITARY | HALO | HORNS | MONOCLE | CAPE
+            | ASTRO | NINJA | WINGS | LASER | CHAIN;
     public static final int DEFAULT_COLOR = 0xFFD97757;
 
     public int color = DEFAULT_COLOR;
     public int acc = 0;
     public int flag = 0;      // 0 none, 1 CZ, 2 UA, 3 RU, 4 KZ
     public boolean rgb = false;
+    public int scarfColor = 0, sockColor = 0, hatColor = 0;   // 0 = default
+    public String name = "Clawd";
 
     public boolean has(int f) {
         return (acc & f) != 0;
+    }
+
+    public void copyFrom(CrabLook o) {
+        color = o.color;
+        acc = o.acc;
+        flag = o.flag;
+        rgb = o.rgb;
+        scarfColor = o.scarfColor;
+        sockColor = o.sockColor;
+        hatColor = o.hatColor;
+        name = o.name;
     }
 
     public void load(SharedPreferences sp) {
@@ -40,10 +65,50 @@ public class CrabLook {
         acc = sp.getInt("look_acc", 0);
         flag = sp.getInt("look_flag", 0);
         rgb = sp.getBoolean("look_rgb", false);
+        scarfColor = sp.getInt("look_scarf", 0);
+        sockColor = sp.getInt("look_sock", 0);
+        hatColor = sp.getInt("look_hat", 0);
+        name = sp.getString("look_name", "Clawd");
     }
 
     public void save(SharedPreferences sp) {
         sp.edit().putInt("look_color", color).putInt("look_acc", acc)
-                .putInt("look_flag", flag).putBoolean("look_rgb", rgb).apply();
+                .putInt("look_flag", flag).putBoolean("look_rgb", rgb)
+                .putInt("look_scarf", scarfColor).putInt("look_sock", sockColor)
+                .putInt("look_hat", hatColor).putString("look_name", name).apply();
+    }
+
+    public String encode() {
+        String n = name.replace(',', ' ').replace('\n', ' ');
+        String raw = color + "," + acc + "," + flag + "," + (rgb ? 1 : 0) + ","
+                + scarfColor + "," + sockColor + "," + hatColor + "," + n;
+        try {
+            return "CLAWD1:" + Base64.encodeToString(raw.getBytes("UTF-8"),
+                    Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public static CrabLook decode(String code) {
+        try {
+            if (code == null || !code.startsWith("CLAWD1:")) return null;
+            byte[] b = Base64.decode(code.substring(7), Base64.URL_SAFE | Base64.NO_WRAP);
+            String[] p = new String(b, "UTF-8").split(",", 8);
+            if (p.length < 8) return null;
+            CrabLook l = new CrabLook();
+            l.color = Integer.parseInt(p[0]) | 0xFF000000;
+            l.acc = Integer.parseInt(p[1]);
+            l.flag = Math.max(0, Math.min(4, Integer.parseInt(p[2])));
+            l.rgb = "1".equals(p[3]);
+            l.scarfColor = Integer.parseInt(p[4]);
+            l.sockColor = Integer.parseInt(p[5]);
+            l.hatColor = Integer.parseInt(p[6]);
+            String n = p[7].trim();
+            l.name = n.isEmpty() ? "Clawd" : (n.length() > 20 ? n.substring(0, 20) : n);
+            return l;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }
