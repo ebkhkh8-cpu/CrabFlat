@@ -14,7 +14,6 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -33,7 +32,7 @@ public class MainActivity extends Activity {
 
     private final CrabLook look = new CrabLook();
     private final Button[] accButtons = new Button[ACC_NAMES.length];
-    private final SeekBar[] bars = new SeekBar[3];
+    private ColorPickerView picker;
     private SharedPreferences sp;
     private TextView status;
     private View homeTab, roomTab;
@@ -130,12 +129,17 @@ public class MainActivity extends Activity {
         ct.setText("Цвет");
         ct.setTextSize(18);
         l.addView(ct);
-        addSlider(l, "Красный", 0);
-        addSlider(l, "Зелёный", 1);
-        addSlider(l, "Синий", 2);
+        picker = new ColorPickerView(this);
+        picker.setColor(look.color);
+        picker.setListener(col -> {
+            look.color = col;
+            refresh();
+        });
+        l.addView(picker, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(300)));
         l.addView(button("Сбросить цвет", v -> {
             look.color = CrabLook.DEFAULT_COLOR;
-            syncBars();
+            picker.setColor(look.color);
             refresh();
         }));
 
@@ -165,38 +169,6 @@ public class MainActivity extends Activity {
         }));
         refresh();
         return sv;
-    }
-
-    private void addSlider(LinearLayout parent, String label, int idx) {
-        TextView t = new TextView(this);
-        t.setText(label);
-        parent.addView(t);
-        final int shift = 16 - 8 * idx;
-        SeekBar s = new SeekBar(this);
-        s.setMax(255);
-        s.setProgress((look.color >> shift) & 255);
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
-                if (!fromUser) return;
-                look.color = 0xFF000000 | (look.color & ~(0xFF << shift)) | (p << shift);
-                refresh();
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-            }
-        });
-        bars[idx] = s;
-        parent.addView(s);
-    }
-
-    private void syncBars() {
-        for (int i = 0; i < 3; i++) bars[i].setProgress((look.color >> (16 - 8 * i)) & 255);
     }
 
     private void toggleAcc(int flag) {
