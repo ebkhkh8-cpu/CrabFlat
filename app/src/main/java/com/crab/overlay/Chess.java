@@ -9,6 +9,7 @@ final class Chess {
     int side = 1;
     int castle = 15;                 // 1 белые O-O, 2 белые O-O-O, 4 чёрные O-O, 8 чёрные O-O-O
     int ep = -1;
+    Brain brain;                     // только для режима обучения
     private static final int[][] KNIGHT = {{1, 2}, {2, 1}, {-1, 2}, {-2, 1}, {1, -2}, {2, -1}, {-1, -2}, {-2, -1}};
     private static final int[][] DIAG = {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
     private static final int[][] LINE = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -28,6 +29,7 @@ final class Chess {
         side = o.side;
         castle = o.castle;
         ep = o.ep;
+        brain = o.brain;
     }
 
     private static int at(int x, int y) {
@@ -153,6 +155,7 @@ final class Chess {
             int v = VALUE[Math.abs(b[i])] + (Math.abs(b[i]) < 4 ? center * 4 : 0);
             s += b[i] > 0 ? v : -v;
         }
+        if (brain != null) s += brain.bonus(b);
         return s * side;
     }
 
@@ -160,6 +163,8 @@ final class Chess {
         ArrayList<int[]> list = moves();
         if (list.isEmpty()) return inCheck(side) ? -100000 - depth : 0;
         if (depth == 0) return score();
+        // сначала взятия: так перебор отсекает намного больше
+        list.sort((x, y) -> Math.abs(b[y[1]]) - Math.abs(b[x[1]]));
         for (int[] m : list) {
             Chess c = new Chess(this);
             c.move(m);
@@ -170,14 +175,17 @@ final class Chess {
         return alpha;
     }
 
-    /** Ход компьютера, null если ходов нет. */
-    int[] best(Random r) {
+    /** Ход компьютера, null если ходов нет. blunder: процент случайных ходов. */
+    int[] best(Random r, int depth, int noise, int blunder) {
+        ArrayList<int[]> list = moves();
+        if (list.isEmpty()) return null;
+        if (r.nextInt(100) < blunder) return list.get(r.nextInt(list.size()));
         int[] best = null;
-        int top = Integer.MIN_VALUE;
-        for (int[] m : moves()) {
+        int top = -10000000;
+        for (int[] m : list) {
             Chess c = new Chess(this);
             c.move(m);
-            int v = -c.search(2, -1000000, 1000000) + r.nextInt(12);
+            int v = -c.search(depth, -10000000, noise == 0 ? -top : 10000000) + r.nextInt(noise + 1);
             if (v > top) {
                 top = v;
                 best = m;

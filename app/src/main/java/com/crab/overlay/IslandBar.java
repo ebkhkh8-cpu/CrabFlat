@@ -61,7 +61,7 @@ class IslandBar extends FrameLayout {
             TextView t = items[i];
             t.setText(on ? ICONS[i] + "  " + NAMES[i] : ICONS[i]);
             t.setTextSize(on ? 14 : 22);
-            t.setBackground(on ? Ui.round(Ui.ACCENT, Ui.dp(getContext(), 30)) : null);
+            t.setBackground(on ? Ui.round(Ui.accent, Ui.dp(getContext(), 30)) : null);
             LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) t.getLayoutParams();
             p.weight = on ? 2.6f : 1f;
             t.setLayoutParams(p);

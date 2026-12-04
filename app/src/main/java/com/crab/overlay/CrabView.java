@@ -24,7 +24,9 @@ public class CrabView extends View {
     String line2 = "";
     final CrabLook look = new CrabLook();
 
-    private final float d;
+    private float d;
+    private final float base;
+    int scale = 100;
     private final CrabPainter painter = new CrabPainter();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -34,7 +36,8 @@ public class CrabView extends View {
 
     public CrabView(Context c) {
         super(c);
-        d = c.getResources().getDisplayMetrics().density;
+        base = c.getResources().getDisplayMetrics().density;
+        d = base;
         fill.setColor(Color.WHITE);
         fill.setTextSize(10 * d);
         fill.setTextAlign(Paint.Align.CENTER);
@@ -47,6 +50,14 @@ public class CrabView extends View {
         ps.setStyle(Paint.Style.STROKE);
         ps.setStrokeCap(Paint.Cap.ROUND);
         zp.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
+    void setScale(int percent) {
+        scale = percent;
+        d = base * percent / 100f;
+        fill.setTextSize(10 * d);
+        outline.setTextSize(10 * d);
+        outline.setStrokeWidth(3 * d);
     }
 
     private void box(Canvas c, int color, float l, float t, float r, float b) {

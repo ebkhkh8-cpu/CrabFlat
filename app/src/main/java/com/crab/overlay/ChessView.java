@@ -1,6 +1,7 @@
 package com.crab.overlay;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.MotionEvent;
@@ -19,29 +20,78 @@ public class ChessView extends View {
     private int selected = -1;
     private int[] last;
     private boolean thinking;
-    boolean vsCrab = true;
+    static final int EASY = 0, MEDIUM = 1, HARD = 2, LEARN = 3, TWO = 4;
+    private static final String[] TITLES = {"Лёгкий", "Средний", "Сложный", "Claude учится", "Вдвоём"};
+    private final ArrayList<int[]> history = new ArrayList<>();
+    private SharedPreferences sp;
+    private Brain brain = new Brain();
+    private int mode = MEDIUM;
+    private boolean finished;
+    private String resigned;
 
     public ChessView(Context c) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
         p.setTextAlign(Paint.Align.CENTER);
+        sp = c.getSharedPreferences("crab", Context.MODE_PRIVATE);
     }
 
-    void restart(boolean againstCrab) {
-        vsCrab = againstCrab;
+    /** Брошенная партия тоже идёт в память, даже если приложение закрыли посреди игры. */
+    private void learnAbandoned() {
+        java.util.List<int[]> old = Brain.unpack(sp.getString("chess_pending", ""));
+        if (old.isEmpty()) return;
+        Brain b = Brain.load(sp.getString("chess_brain", ""));
+        b.learn(old, Brain.lean(old.get(old.size() - 1)));
+        sp.edit().putString("chess_brain", b.save()).remove("chess_pending").apply();
+    }
+
+    void restart(int newMode) {
+        learnAbandoned();
+        mode = newMode;
+        brain = Brain.load(sp.getString("chess_brain", ""));
         game = new Chess();
         legal = game.moves();
+        history.clear();
         selected = -1;
         last = null;
         thinking = false;
+        finished = false;
+        resigned = null;
         invalidate();
+    }
+
+    void again() {
+        restart(mode);
+    }
+
+    void resign() {
+        if (finished || history.isEmpty()) return;
+        int loser = mode == TWO ? game.side : 1;
+        resigned = loser == 1 ? "Белые сдались" : "Чёрные сдались";
+        thinking = false;
+        end(-loser);
+        legal = new ArrayList<>();
+        invalidate();
+    }
+
+    private void end(int result) {
+        if (finished) return;
+        finished = true;
+        brain = Brain.load(sp.getString("chess_brain", ""));
+        float score = result != 0 || history.isEmpty() ? result
+                : Brain.lean(history.get(history.size() - 1));
+        brain.learn(history, score);
+        sp.edit().putString("chess_brain", brain.save()).remove("chess_pending").apply();
     }
 
     private void play(int[] m) {
         game.move(m);
+        history.add(game.b.clone());
+        sp.edit().putString("chess_pending", Brain.pack(history)).apply();
         legal = game.moves();
         last = m;
         selected = -1;
+        if (legal.isEmpty()) end(game.inCheck(game.side) ? -game.side : 0);
         invalidate();
     }
 
@@ -49,12 +99,20 @@ public class ChessView extends View {
         thinking = true;
         final Chess started = game;
         final Chess copy = new Chess(game);
+        final int level = mode;
+        if (level == LEARN) copy.brain = Brain.load(sp.getString("chess_brain", ""));
+        final int games = brain.games;
         new Thread(() -> {
-            int[] m = copy.best(rnd);
+            int[] m;
+            if (level == EASY) m = copy.best(rnd, 0, 150, 35);
+            else if (level == MEDIUM) m = copy.best(rnd, 1, 25, 5);
+            else if (level == HARD) m = copy.best(rnd, 3, 0, 0);
+            else m = copy.best(rnd, games < 3 ? 1 : 2, Math.max(5, 80 - games * 5), Math.max(0, 15 - games));
+            final int[] move = m;
             postDelayed(() -> {
-                if (game != started) return;   // партию уже начали заново
+                if (game != started || finished) return;   // партию уже начали заново
                 thinking = false;
-                if (m != null) play(m);
+                if (move != null) play(move);
             }, 400);
         }).start();
     }
@@ -74,7 +132,7 @@ public class ChessView extends View {
         for (int[] m : legal) {
             if (m[0] == selected && m[1] == sq) {
                 play(m);
-                if (vsCrab && !legal.isEmpty()) crabTurn();
+                if (mode != TWO && !legal.isEmpty()) crabTurn();
                 return true;
             }
         }
@@ -109,7 +167,9 @@ public class ChessView extends View {
             if (m[0] == selected) c.drawCircle(ox + (m[1] % 8 + 0.5f) * s, (m[1] / 8 + 0.5f) * s, s * 0.16f, p);
         }
         String text;
-        if (legal.isEmpty()) {
+        if (resigned != null) {
+            text = resigned;
+        } else if (legal.isEmpty()) {
             text = !game.inCheck(game.side) ? "Пат. Ничья"
                     : "Мат! Победили " + (game.side == 1 ? "чёрные" : "белые");
         } else if (thinking) {
@@ -117,8 +177,9 @@ public class ChessView extends View {
         } else {
             text = "Ход " + (game.side == 1 ? "белых" : "чёрных") + (game.inCheck(game.side) ? " — шах!" : "");
         }
+        text = TITLES[mode] + (mode == LEARN ? " (партий: " + brain.games + ")" : "") + " • " + text;
         p.setColor(0xFFFFFFFF);
-        p.setTextSize(17 * d);
+        p.setTextSize(14 * d);
         c.drawText(text, getWidth() / 2f, 8 * s + 28 * d, p);
     }
 }

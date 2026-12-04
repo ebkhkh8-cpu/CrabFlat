@@ -61,6 +61,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     private int frames, fps;
     private String stats2 = "";
     private boolean saving;
+    private float speed = 1f;
     private View sheet;
     private FriendCrab friend;
     private String friendCode = "";
@@ -325,7 +326,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         }
         float dx = tx - px, dy = ty - py;
         float dist = (float) Math.hypot(dx, dy);
-        float step = 70 * d * dt;
+        float step = 70 * d * dt * speed;
         if (dist <= step) {
             px = tx;
             py = ty;
@@ -373,6 +374,9 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             showL1 = lsp.getBoolean("lbl_l1", true);
             showL2 = lsp.getBoolean("lbl_l2", true);
             customLbl = lsp.getString("lbl_custom", "");
+            applyScale(lsp.getInt("crab_scale", 100));
+            speed = lsp.getInt("crab_speed", 100) / 100f;
+            if (lsp.getBoolean("unlock_dev", false) && lsp.getBoolean("dev_turbo", false)) speed *= 4;
             syncFriend(lsp.getString("overlay_friend", ""));
         }
 
@@ -396,6 +400,24 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         // в режиме сбережения рисуем 2 раза в секунду вместо каждого кадра
         if (saving) handler.postDelayed(slowFrame, 500);
         else Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    private void applyScale(int percent) {
+        if (percent == crab.scale) return;
+        crab.setScale(percent);
+        float k = d * percent / 100f;
+        w = (int) (CrabView.W_DP * k);
+        h = (int) (CrabView.H_DP * k);
+        sw = (int) (CrabView.SLEEP_W_DP * k);
+        sh = (int) (CrabView.SLEEP_H_DP * k);
+        lp.width = sleeping ? sw : w;
+        lp.height = sleeping ? sh : h;
+        walking = false;
+        clampPos();
+        try {
+            wm.updateViewLayout(crab, lp);
+        } catch (Exception ignored) {
+        }
     }
 
     private void syncFriend(String code) {

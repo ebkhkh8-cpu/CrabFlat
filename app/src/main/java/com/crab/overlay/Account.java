@@ -77,7 +77,8 @@ final class Account {
     private static boolean exported(String k) {
         return k.startsWith("look_") || k.startsWith("tm_") || k.equals("friends")
                 || k.equals("user_name") || k.equals("pets") || k.equals("cookies")
-                || k.equals("game_best") || k.equals("ui_style");
+                || k.equals("game_best") || k.startsWith("ui_") || k.startsWith("crab_")
+                || k.equals("chess_brain");
     }
 
     private static String export(SharedPreferences sp, String pw) throws Exception {
@@ -111,10 +112,11 @@ final class Account {
             while (keys.hasNext()) {
                 String k = keys.next();
                 if (!exported(k)) continue;
-                if (k.equals("user_name") || k.equals("friends") || k.equals("look_name")) {
-                    ed.putString(k, o.getString(k));
-                } else if (k.equals("look_rgb")) {
+                if (o.get(k) instanceof Boolean) {
                     ed.putBoolean(k, o.getBoolean(k));
+                } else if (k.equals("user_name") || k.equals("friends") || k.equals("look_name")
+                        || k.equals("chess_brain")) {
+                    ed.putString(k, o.getString(k));
                 } else if (k.equals("tm_t")) {
                     ed.putLong(k, o.getLong(k));
                 } else if (k.startsWith("tm_")) {

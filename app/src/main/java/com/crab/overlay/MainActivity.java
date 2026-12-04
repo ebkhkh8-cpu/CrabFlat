@@ -99,6 +99,35 @@ public class MainActivity extends Activity {
     private View devBox;
     private int taps;
 
+    private static final String[] ACC2_NAMES = {"Кепка с пропеллером", "Ковбойская шляпа",
+            "Спортивная повязка", "Медицинская маска", "Очки-сердечки", "Серёжки", "Медаль",
+            "Рюкзак", "Воздушный шарик"};
+    private static final int[] ACC2_FLAGS = {CrabLook.PROP, CrabLook.COWBOY, CrabLook.SWEATBAND,
+            CrabLook.MEDMASK, CrabLook.HEARTGLASS, CrabLook.EARRINGS, CrabLook.MEDAL,
+            CrabLook.BACKPACK, CrabLook.BALLOON};
+    private static final String[] DEV2_NAMES = {"Реактивный ранец", "Алмазная корона",
+            "Световой меч", "Огненная аура", "Радужный нимб"};
+    private static final int[] DEV2_FLAGS = {CrabLook.JETPACK, CrabLook.DIAMOND, CrabLook.SABER,
+            CrabLook.FIRE, CrabLook.RAINBOW};
+    private final Button[] acc2Buttons = new Button[ACC2_NAMES.length];
+    private final Button[] dev2Buttons = new Button[DEV2_NAMES.length];
+    private static final String[] TOGGLES = {"dev_god", "dev_mines", "dev_ships", "dev_turbo"};
+    private static final String[] TOGGLE_NAMES = {"Бессмертие в печеньках", "Видеть мины",
+            "Видеть корабли", "Турбо-краб на экране"};
+    private final Button[] toggleButtons = new Button[TOGGLES.length];
+    private MineView mineView;
+    private Button sleepButton;
+    private SeaView seaView;
+    private View minePage, seaPage, chessMenu;
+
+    @Override
+    protected void attachBaseContext(Context c) {
+        android.content.res.Configuration cf =
+                new android.content.res.Configuration(c.getResources().getConfiguration());
+        cf.fontScale *= c.getSharedPreferences("crab", MODE_PRIVATE).getInt("ui_font", 100) / 100f;
+        super.attachBaseContext(c.createConfigurationContext(cf));
+    }
+
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
@@ -122,6 +151,7 @@ public class MainActivity extends Activity {
         look.load(sp);
         loadFriends();
         uiStyle = Ui.style(sp);
+        Ui.load(sp);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -140,8 +170,9 @@ public class MainActivity extends Activity {
         root.addView(island);
 
         root.setBackground(Ui.background(uiStyle));
-        getWindow().setStatusBarColor(uiStyle == Ui.GLASS ? 0xFF0B2239 : 0xFF1A1412);
-        getWindow().setNavigationBarColor(uiStyle == Ui.GLASS ? 0xFF1B4B5A : 0xFF1A1412);
+        int[] back = Ui.backColors(uiStyle);
+        getWindow().setStatusBarColor(back[0]);
+        getWindow().setNavigationBarColor(back[back.length - 1]);
         setContentView(root);
         rootView = root;
         Ui.applyAll(content, uiStyle);
@@ -528,7 +559,9 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         l.addView(row);
 
-        l.addView(button("Режим сна (вкл/выкл)", v -> sendAction(CrabService.ACTION_TOGGLE_SLEEP)));
+        sleepButton = button("Режим сна (вкл/выкл)", v -> sendAction(CrabService.ACTION_TOGGLE_SLEEP));
+        l.addView(sleepButton);
+        applyHomeVisibility();
         ScrollView sv = new ScrollView(this);
         sv.addView(l);
         return sv;
@@ -577,6 +610,7 @@ public class MainActivity extends Activity {
         styles.addView(glassButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         l.addView(styles);
         l.addView(button("Изменить имя", v -> askName()));
+        buildEditor(l);
         l.addView(label("Аккаунт"));
         l.addView(button("Скопировать код аккаунта", v -> Account.copyCode(this, sp)));
         l.addView(button("Сменить пароль", v -> Account.changePassword(this, sp)));
@@ -624,6 +658,7 @@ public class MainActivity extends Activity {
         devOffButton = button("Выключить режим разработчика", v -> {
             sp.edit().putBoolean("unlock_dev", false).apply();
             look.acc &= ~CrabLook.DEV_MASK;
+            look.acc2 &= ~CrabLook.DEV2_MASK;
             look.rgb = false;
             look.flag = 0;
             if (gameView != null) gameView.pause();
@@ -634,6 +669,81 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(l);
         return sv;
+    }
+
+    private void buildEditor(LinearLayout l) {
+        l.addView(label("🎨 Редактор интерфейса"));
+        caption(l, "Цвет акцента");
+        l.addView(swatchRow(c -> setUi("ui_accent", c == 0 ? 0xFFD97757 : c)));
+        caption(l, "Фон");
+        choice(l, "ui_bg", 0, Ui.BACKGROUNDS, new int[]{0, 1, 2, 3, 4, 5});
+        caption(l, "Форма кнопок");
+        choice(l, "ui_corners", 100, new String[]{"Круглые", "Мягкие", "Строгие"}, new int[]{100, 16, 4});
+        caption(l, "Размер текста");
+        choice(l, "ui_font", 100, new String[]{"Мелкий", "Обычный", "Крупный"}, new int[]{85, 100, 118});
+        caption(l, "Размер краба на экране");
+        choice(l, "crab_scale", 100, new String[]{"Маленький", "Обычный", "Большой"}, new int[]{65, 100, 145});
+        caption(l, "Скорость краба на экране");
+        choice(l, "crab_speed", 100, new String[]{"Медленный", "Обычный", "Быстрый"}, new int[]{50, 100, 200});
+        caption(l, "Что показывать на главной");
+        String[] keys = {"ui_greet", "ui_counter", "ui_sleep"};
+        String[] names = {"Приветствие", "Счётчики печенек", "Кнопку режима сна"};
+        for (int i = 0; i < keys.length; i++) {
+            final String key = keys[i];
+            CheckBox cb = new CheckBox(this);
+            cb.setText(names[i]);
+            cb.setChecked(sp.getBoolean(key, true));
+            cb.setOnCheckedChangeListener((v, on) -> {
+                sp.edit().putBoolean(key, on).apply();
+                applyHomeVisibility();
+            });
+            l.addView(cb);
+        }
+        l.addView(button("Сбросить оформление", v -> {
+            sp.edit().remove("ui_accent").remove("ui_bg").remove("ui_corners").remove("ui_font")
+                    .remove("crab_scale").remove("crab_speed").remove("ui_greet")
+                    .remove("ui_counter").remove("ui_sleep").apply();
+            reopenSettings();
+        }));
+    }
+
+    private void caption(LinearLayout l, String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setPadding(0, dp(8), 0, dp(2));
+        l.addView(t);
+    }
+
+    private void choice(LinearLayout l, String key, int def, String[] names, int[] values) {
+        LinearLayout row = null;
+        for (int i = 0; i < names.length; i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                l.addView(row);
+            }
+            final int value = values[i];
+            boolean on = sp.getInt(key, def) == value;
+            Button b = button((on ? "✓ " : "") + names[i], v -> setUi(key, value));
+            b.setTextSize(12);
+            row.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+    }
+
+    private void setUi(String key, int value) {
+        sp.edit().putInt(key, value).apply();
+        reopenSettings();
+    }
+
+    private void reopenSettings() {
+        getIntent().putExtra("settings", true);
+        recreate();
+    }
+
+    private void applyHomeVisibility() {
+        if (sleepButton == null) return;
+        greeting.setVisibility(sp.getBoolean("ui_greet", true) ? View.VISIBLE : View.GONE);
+        petInfo.setVisibility(sp.getBoolean("ui_counter", true) ? View.VISIBLE : View.GONE);
+        sleepButton.setVisibility(sp.getBoolean("ui_sleep", true) ? View.VISIBLE : View.GONE);
     }
 
     private void askCode() {
@@ -694,42 +804,117 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         menu.addView(t);
         menu.addView(button("🍪 Ловить печеньки", v -> showGame(cookiePage)));
-        menu.addView(button("♟ Шахматы против Клода", v -> {
-            chessView.restart(true);
-            showGame(chessPage);
+        menu.addView(button("♟ Шахматы", v -> showGame(chessMenu)));
+        menu.addView(button("💣 Сапёр с Claude", v -> {
+            mineView.again();
+            showGame(minePage);
         }));
-        menu.addView(button("♟ Шахматы вдвоём", v -> {
-            chessView.restart(false);
-            showGame(chessPage);
+        menu.addView(button("🚢 Морской бой с Claude", v -> {
+            seaView.again();
+            showGame(seaPage);
         }));
         gameMenu = menu;
 
         gameView = new GameView(this, look, sp);
         cookiePage = gamePage(gameView);
         chessView = new ChessView(this);
-        chessPage = gamePage(chessView);
+        LinearLayout cp = gamePage(chessView);
+        LinearLayout cr = new LinearLayout(this);
+        cr.addView(button("Заново", v -> chessView.again()),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cr.addView(button("Сдаться", v -> chessView.resign()),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cp.addView(cr);
+        chessPage = cp;
+        chessMenu = buildChessMenu();
 
-        root.addView(gameMenu);
-        root.addView(cookiePage);
-        root.addView(chessPage);
+        mineView = new MineView(this);
+        LinearLayout mp = gamePage(mineView);
+        mp.addView(button("Заново", v -> mineView.again()));
+        final Button[] fm = new Button[1];
+        fm[0] = button("🚩 Режим флага: выкл", v -> {
+            mineView.flagMode = !mineView.flagMode;
+            fm[0].setText("🚩 Режим флага: " + (mineView.flagMode ? "вкл" : "выкл"));
+        });
+        mp.addView(fm[0]);
+        minePage = mp;
+
+        seaView = new SeaView(this);
+        LinearLayout sp2 = gamePage(seaView);
+        sp2.addView(button("Заново (новая расстановка)", v -> seaView.again()));
+        seaPage = sp2;
+
+        for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
+            root.addView(v);
+        }
         showGame(gameMenu);
         return root;
     }
 
-    private View gamePage(View game) {
+    private View buildChessMenu() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(8), dp(16), dp(8));
+        l.addView(button("← К выбору игры", v -> showGame(gameMenu)));
+        l.addView(label("♟ Выбери соперника"));
+        CrabLook small = new CrabLook();
+        small.acc2 = CrabLook.PROP;
+        CrabLook big = new CrabLook();
+        big.acc = CrabLook.CROWN;
+        big.color = 0xFFB5482F;
+        chessCard(l, "Лёгкий", "Малыш с пропеллером", small, 90, ChessView.EASY);
+        chessCard(l, "Средний", "Обычный Клод", new CrabLook(), 120, ChessView.MEDIUM);
+        chessCard(l, "Claude учится", "Запоминает все партии и учится на них", new CrabLook(), 120, ChessView.LEARN);
+        chessCard(l, "Сложный", "Большой Клод", big, 180, ChessView.HARD);
+        l.addView(button("👥 Вдвоём на одном телефоне", v -> {
+            chessView.restart(ChessView.TWO);
+            showGame(chessPage);
+        }));
+        sv.addView(l);
+        return sv;
+    }
+
+    private void chessCard(LinearLayout parent, String title, String sub, CrabLook who, int size, int mode) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(10), dp(8), dp(10), dp(10));
+        card.setBackground(Ui.round(0x30FFFFFF, dp(24)));
+        card.addView(new CrabPreviewView(this, who), new LinearLayout.LayoutParams(dp(size * 5 / 4), dp(size)));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(20);
+        t.setGravity(Gravity.CENTER);
+        card.addView(t);
+        TextView u = new TextView(this);
+        u.setText(sub);
+        u.setGravity(Gravity.CENTER);
+        card.addView(u);
+        card.setOnClickListener(v -> {
+            chessView.restart(mode);
+            showGame(chessPage);
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.setMargins(0, dp(6), 0, dp(6));
+        parent.addView(card, p);
+    }
+
+    private LinearLayout gamePage(View game) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(8), dp(4), dp(8), dp(4));
         l.addView(button("← К выбору игры", v -> {
             gameView.pause();
-            showGame(gameMenu);
+            showGame(game instanceof ChessView ? chessMenu : gameMenu);
         }));
         l.addView(game, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         return l;
     }
 
     private void showGame(View page) {
-        for (View v : new View[]{gameMenu, cookiePage, chessPage}) {
+        for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
             if (v != null) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
         }
         fadeIn(page);
@@ -835,8 +1020,10 @@ public class MainActivity extends Activity {
 
         l.addView(label("🎩 Аксессуары"));
         addGrid(l, ACC_NAMES, accButtons, i -> toggleAcc(ACC_FLAGS[i]));
+        addGrid(l, ACC2_NAMES, acc2Buttons, i -> toggleAcc2(ACC2_FLAGS[i]));
         l.addView(button("Снять всё", v -> {
             look.acc = 0;
+            look.acc2 = 0;
             look.outfit = 0;
             refresh();
         }));
@@ -845,6 +1032,45 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(label("Режим разработчика"));
         addGrid(box, DEV_NAMES, devButtons, i -> toggleAcc(DEV_FLAGS[i]));
+        addGrid(box, DEV2_NAMES, dev2Buttons, i -> toggleAcc2(DEV2_FLAGS[i]));
+
+        box.addView(label("🛠 Инструменты разработчика"));
+        addGrid(box, TOGGLE_NAMES, toggleButtons, i -> {
+            sp.edit().putBoolean(TOGGLES[i], !sp.getBoolean(TOGGLES[i], false)).apply();
+            refresh();
+        });
+        box.addView(button("+100 печенек и поглаживаний", v -> {
+            sp.edit().putInt("cookies", sp.getInt("cookies", 0) + 100)
+                    .putInt("pets", sp.getInt("pets", 0) + 100).apply();
+            refreshTexts();
+        }));
+        box.addView(button("Тамагочи: всё на 100%", v -> {
+            SharedPreferences.Editor e = sp.edit().putLong("tm_t", System.currentTimeMillis());
+            for (int i = 0; i < 4; i++) e.putFloat("tm_" + i, 100f);
+            e.apply();
+            tamaView.reload();
+            toast("Готово");
+        }));
+        box.addView(button("Случайный образ", v -> {
+            java.util.Random r = new java.util.Random();
+            look.acc = ACC_FLAGS[r.nextInt(ACC_FLAGS.length)] | ACC_FLAGS[r.nextInt(ACC_FLAGS.length)];
+            look.acc2 = r.nextBoolean() ? ACC2_FLAGS[2 + r.nextInt(ACC2_FLAGS.length - 2)] : 0;
+            look.outfit = r.nextInt(CrabLook.OUTFITS.length);
+            look.color = 0xFF000000 | r.nextInt(0xFFFFFF);
+            look.flag = 0;
+            picker.setColor(look.color);
+            refresh();
+        }));
+        box.addView(button("Память шахматного Claude", v -> toast("Сыграно партий: "
+                + Brain.load(sp.getString("chess_brain", "")).games)));
+        box.addView(button("Стереть память шахматного Claude", v -> {
+            sp.edit().remove("chess_brain").remove("chess_pending").apply();
+            toast("Claude всё забыл");
+        }));
+        box.addView(button("Сбросить рекорд печенек", v -> {
+            sp.edit().remove("game_best").apply();
+            toast("Рекорд сброшен после перезапуска приложения");
+        }));
         rgbButton = button("RGB краб (радуга)", v -> {
             look.rgb = !look.rgb;
             if (look.rgb) look.flag = 0;
@@ -892,7 +1118,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+
+    private void toggleAcc2(int flag) {
+        if ((look.acc2 & flag) == 0) {
+            if ((flag & CrabLook.HEAD2) != 0) {
+                look.acc &= ~HEAD;
+                look.acc2 &= ~CrabLook.HEAD2;
+            }
+            look.acc2 |= flag;
+        } else {
+            look.acc2 &= ~flag;
+        }
+        refresh();
+    }
+
     private void toggleAcc(int flag) {
+        if ((look.acc & flag) == 0 && (flag & HEAD) != 0) look.acc2 &= ~CrabLook.HEAD2;
         if ((look.acc & flag) == 0) {
             int group = (flag & HEAD) != 0 ? HEAD : ((flag & EYEWEAR) != 0 ? EYEWEAR : 0);
             look.acc = (look.acc & ~group) | flag;
@@ -915,6 +1159,15 @@ public class MainActivity extends Activity {
             Ui.button(flagButtons[i], uiStyle, look.flag == id && !look.rgb);
         }
         Ui.button(rgbButton, uiStyle, look.rgb);
+        for (int i = 0; i < acc2Buttons.length; i++) {
+            Ui.button(acc2Buttons[i], uiStyle, look.has2(ACC2_FLAGS[i]));
+        }
+        for (int i = 0; i < dev2Buttons.length; i++) {
+            Ui.button(dev2Buttons[i], uiStyle, look.has2(DEV2_FLAGS[i]));
+        }
+        for (int i = 0; i < toggleButtons.length; i++) {
+            Ui.button(toggleButtons[i], uiStyle, sp.getBoolean(TOGGLES[i], false));
+        }
         for (int i = 0; i < outfitButtons.length; i++) {
             Ui.button(outfitButtons[i], uiStyle, look.outfit == i);
         }

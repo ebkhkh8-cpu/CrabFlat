@@ -17,7 +17,15 @@ import android.widget.Button;
 final class Ui {
     static final int MATERIAL = 0;
     static final int GLASS = 1;
-    static final int ACCENT = 0xFFD97757;
+    static int accent = 0xFFD97757;
+    private static int background = 0, corners = 100;
+    static final String[] BACKGROUNDS = {"Как в стиле", "Океан", "Закат", "Лес", "Ночь", "Сакура"};
+
+    static void load(SharedPreferences sp) {
+        accent = sp.getInt("ui_accent", 0xFFD97757);
+        background = sp.getInt("ui_bg", 0);
+        corners = sp.getInt("ui_corners", 100);
+    }
 
     private Ui() {
     }
@@ -37,12 +45,17 @@ final class Ui {
         return g;
     }
 
+    static int[] backColors(int style) {
+        int[][] set = {null, {0xFF04293A, 0xFF065A82, 0xFF1C7293}, {0xFF2D1B4E, 0xFF9B3D5A, 0xFFB8622E},
+                {0xFF0B2B1D, 0xFF1F5C3A, 0xFF3E6B2F}, {0xFF000000, 0xFF0A0A1F, 0xFF16163A},
+                {0xFF4A1C40, 0xFF8E3B6B, 0xFFC06C84}};
+        if (background > 0 && background < set.length) return set[background];
+        return style == GLASS ? new int[]{0xFF0B2239, 0xFF3B2B6E, 0xFF8E3F66, 0xFF1B4B5A}
+                : new int[]{0xFF1A1412, 0xFF1A1412};
+    }
+
     static Drawable background(int style) {
-        if (style == GLASS) {
-            return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xFF0B2239, 0xFF3B2B6E, 0xFF8E3F66, 0xFF1B4B5A});
-        }
-        return round(0xFF1A1412, 0);
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, backColors(style));
     }
 
     static void button(Button b, int style, boolean active) {
@@ -50,12 +63,12 @@ final class Ui {
         GradientDrawable g;
         if (style == GLASS) {
             g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, active
-                    ? new int[]{0xDDF09A7C, 0x99D97757}
+                    ? new int[]{(accent & 0xFFFFFF) | 0xEE000000, (accent & 0xFFFFFF) | 0x99000000}
                     : new int[]{0x4DFFFFFF, 0x1AFFFFFF});
-            g.setCornerRadius(dp(c, 22));
+            g.setCornerRadius(dp(c, Math.min(corners, 22)));
             g.setStroke(dp(c, 1), 0x80FFFFFF);
         } else {
-            g = round(active ? ACCENT : 0xFF53433E, dp(c, 100));
+            g = round(active ? accent : 0xFF53433E, dp(c, corners));
         }
         RippleDrawable r = new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), g, null);
         b.setBackground(new InsetDrawable(r, dp(c, 3)));

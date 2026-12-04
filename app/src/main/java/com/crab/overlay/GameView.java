@@ -93,7 +93,7 @@ public class GameView extends View {
                     if (it[2] == 0f) {
                         score++;
                     } else {
-                        lives--;
+                        if (!(sp.getBoolean("unlock_dev", false) && sp.getBoolean("dev_god", false))) lives--;
                         if (lives <= 0) {
                             running = false;
                             over = true;
