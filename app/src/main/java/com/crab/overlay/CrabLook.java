@@ -22,6 +22,9 @@ public class CrabLook {
     public static final int EYEPATCH = 1 << 20;
     public static final int BLUSH = 1 << 21;
     public static final int TIE = 1 << 22;
+    public static final int BOW = 1 << 28;
+    public static final int BEARD = 1 << 29;
+    public static final int CHEF = 1 << 30;
     // developer-only
     public static final int MILITARY = 8192;
     public static final int HALO = 16384;
@@ -36,6 +39,8 @@ public class CrabLook {
 
     public static final int DEV_MASK = MILITARY | HALO | HORNS | MONOCLE | CAPE
             | ASTRO | NINJA | WINGS | LASER | CHAIN;
+    public static final int HEAD_MASK = EARS | PIRATE | CROWN | HEADPHONES | TOPHAT | WIZARD
+            | SANTA | MILITARY | HALO | HORNS | CAP | FLOWER | ASTRO | NINJA | BOW | CHEF;
     public static final int DEFAULT_COLOR = 0xFFD97757;
 
     public int color = DEFAULT_COLOR;
@@ -44,6 +49,10 @@ public class CrabLook {
     public boolean rgb = false;
     public int scarfColor = 0, sockColor = 0, hatColor = 0;   // 0 = default
     public String name = "Clawd";
+    public int tieColor = 0, outfit = 0;   // outfit: 0 без костюма
+    public static final String[] OUTFITS = {"Без костюма", "Чёрный деловой", "Синий деловой",
+            "Серый деловой", "Смокинг", "Голубая пижама", "Розовая пижама", "Худи",
+            "Супергерой", "Доктор", "Спортивная форма"};
 
     public boolean has(int f) {
         return (acc & f) != 0;
@@ -58,6 +67,8 @@ public class CrabLook {
         sockColor = o.sockColor;
         hatColor = o.hatColor;
         name = o.name;
+        tieColor = o.tieColor;
+        outfit = o.outfit;
     }
 
     public void load(SharedPreferences sp) {
@@ -69,19 +80,22 @@ public class CrabLook {
         sockColor = sp.getInt("look_sock", 0);
         hatColor = sp.getInt("look_hat", 0);
         name = sp.getString("look_name", "Clawd");
+        tieColor = sp.getInt("look_tie", 0);
+        outfit = sp.getInt("look_outfit", 0);
     }
 
     public void save(SharedPreferences sp) {
         sp.edit().putInt("look_color", color).putInt("look_acc", acc)
                 .putInt("look_flag", flag).putBoolean("look_rgb", rgb)
                 .putInt("look_scarf", scarfColor).putInt("look_sock", sockColor)
-                .putInt("look_hat", hatColor).putString("look_name", name).apply();
+                .putInt("look_hat", hatColor).putString("look_name", name)
+                .putInt("look_tie", tieColor).putInt("look_outfit", outfit).apply();
     }
 
     public String encode() {
         String n = name.replace(',', ' ').replace('\n', ' ');
         String raw = color + "," + acc + "," + flag + "," + (rgb ? 1 : 0) + ","
-                + scarfColor + "," + sockColor + "," + hatColor + "," + n;
+                + scarfColor + "," + sockColor + "," + hatColor + "," + n + "," + tieColor + "," + outfit;
         try {
             return "CLAWD1:" + Base64.encodeToString(raw.getBytes("UTF-8"),
                     Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
@@ -94,7 +108,7 @@ public class CrabLook {
         try {
             if (code == null || !code.startsWith("CLAWD1:")) return null;
             byte[] b = Base64.decode(code.substring(7), Base64.URL_SAFE | Base64.NO_WRAP);
-            String[] p = new String(b, "UTF-8").split(",", 8);
+            String[] p = new String(b, "UTF-8").split(",", -1);
             if (p.length < 8) return null;
             CrabLook l = new CrabLook();
             l.color = Integer.parseInt(p[0]) | 0xFF000000;
@@ -104,6 +118,10 @@ public class CrabLook {
             l.scarfColor = Integer.parseInt(p[4]);
             l.sockColor = Integer.parseInt(p[5]);
             l.hatColor = Integer.parseInt(p[6]);
+            if (p.length >= 10) {
+                l.tieColor = Integer.parseInt(p[8]);
+                l.outfit = Math.max(0, Math.min(OUTFITS.length - 1, Integer.parseInt(p[9])));
+            }
             String n = p[7].trim();
             l.name = n.isEmpty() ? "Clawd" : (n.length() > 20 ? n.substring(0, 20) : n);
             return l;

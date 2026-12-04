@@ -62,6 +62,8 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     private String stats2 = "";
     private boolean saving;
     private View sheet;
+    private FriendCrab friend;
+    private String friendCode = "";
     private final Runnable slowFrame = () -> doFrame(System.nanoTime());
 
     private final Runnable longPress = new Runnable() {
@@ -178,6 +180,16 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 handler.removeCallbacks(longPress);
+                // короткий тап, пока Клод читает: открыть его телефон
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && !moved && crab.reading
+                        && ev.getEventTime() - ev.getDownTime() < 500) {
+                    try {
+                        startActivity(new Intent(this, MainActivity.class).putExtra("phone", true)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                        | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    } catch (Exception ignored) {
+                    }
+                }
                 if (dragging) {
                     dragging = false;
                     pauseUntil = now + 1500;
@@ -361,6 +373,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             showL1 = lsp.getBoolean("lbl_l1", true);
             showL2 = lsp.getBoolean("lbl_l2", true);
             customLbl = lsp.getString("lbl_custom", "");
+            syncFriend(lsp.getString("overlay_friend", ""));
         }
 
         crab.walking = walking && !dragging && !sleeping && (sleepMode || !pinned);
@@ -378,10 +391,28 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         }
         crab.reading = !saving && !sleeping && !sleepMode && now < readingUntil;
         crab.invalidate();
+        if (friend != null) friend.step(dt, now, saving);
 
         // в режиме сбережения рисуем 2 раза в секунду вместо каждого кадра
         if (saving) handler.postDelayed(slowFrame, 500);
         else Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    private void syncFriend(String code) {
+        if (code.equals(friendCode)) return;
+        friendCode = code;
+        removeFriendCrab();
+        CrabLook l = CrabLook.decode(code);
+        if (l == null) return;
+        try {
+            friend = new FriendCrab(this, wm, l, lp.type);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void removeFriendCrab() {
+        if (friend != null) friend.remove();
+        friend = null;
     }
 
     private void showSheet() {
@@ -466,6 +497,7 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
         handler.removeCallbacks(longPress);
         handler.removeCallbacks(slowFrame);
         removeSheet();
+        removeFriendCrab();
         if (attached) {
             try {
                 wm.removeView(crab);

@@ -10,6 +10,7 @@ import android.content.IntentFilter;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -41,12 +42,14 @@ public class MainActivity extends Activity {
     private static final String[] ACC_NAMES = {
             "Кошачьи ушки", "Очки", "Тёмные очки", "Шляпа пирата", "Корона", "Наушники",
             "Чулки", "Бабочка", "Цилиндр", "Шляпа мага", "Шапка Деда Мороза", "Шарф", "Усы",
-            "Кепка", "Цветок", "Повязка на глаз", "Румянец", "Галстук"};
+            "Кепка", "Цветок", "Повязка на глаз", "Румянец", "Галстук",
+            "Бантик", "Борода", "Колпак повара"};
     private static final int[] ACC_FLAGS = {
             CrabLook.EARS, CrabLook.GLASSES, CrabLook.SUNGLASSES, CrabLook.PIRATE,
             CrabLook.CROWN, CrabLook.HEADPHONES, CrabLook.STOCKINGS, CrabLook.BOWTIE,
             CrabLook.TOPHAT, CrabLook.WIZARD, CrabLook.SANTA, CrabLook.SCARF, CrabLook.MUSTACHE,
-            CrabLook.CAP, CrabLook.FLOWER, CrabLook.EYEPATCH, CrabLook.BLUSH, CrabLook.TIE};
+            CrabLook.CAP, CrabLook.FLOWER, CrabLook.EYEPATCH, CrabLook.BLUSH, CrabLook.TIE,
+            CrabLook.BOW, CrabLook.BEARD, CrabLook.CHEF};
     private static final String[] DEV_NAMES = {
             "Шапка военного", "Нимб", "Рожки", "Монокль", "Плащ",
             "Шлем космонавта", "Бандана ниндзя", "Крылья", "Лазерные глаза", "Золотая цепь"};
@@ -55,10 +58,7 @@ public class MainActivity extends Activity {
             CrabLook.ASTRO, CrabLook.NINJA, CrabLook.WINGS, CrabLook.LASER, CrabLook.CHAIN};
     private static final String[] FLAG_NAMES = {
             "Чехия", "Украина", "Россия", "Казахстан", "Без флага"};
-    private static final int HEAD = CrabLook.EARS | CrabLook.PIRATE | CrabLook.CROWN
-            | CrabLook.HEADPHONES | CrabLook.TOPHAT | CrabLook.WIZARD | CrabLook.SANTA
-            | CrabLook.MILITARY | CrabLook.HALO | CrabLook.HORNS | CrabLook.CAP
-            | CrabLook.FLOWER | CrabLook.ASTRO | CrabLook.NINJA;
+    private static final int HEAD = CrabLook.HEAD_MASK;
     private static final int EYEWEAR = CrabLook.GLASSES | CrabLook.SUNGLASSES | CrabLook.MONOCLE
             | CrabLook.EYEPATCH;
 
@@ -73,6 +73,10 @@ public class MainActivity extends Activity {
     private final Button[] devButtons = new Button[DEV_NAMES.length];
     private final Button[] flagButtons = new Button[FLAG_NAMES.length];
     private IslandBar island;
+    private View rootView, gameMenu, cookiePage, chessPage;
+    private ChessView chessView;
+    private Button screenFriend;
+    private final Button[] outfitButtons = new Button[CrabLook.OUTFITS.length];
     private int uiStyle;
     private TextView greeting, petInfo;
     private Button cloudButton, materialButton, glassButton;
@@ -92,7 +96,7 @@ public class MainActivity extends Activity {
     private ColorPickerView picker;
     private TamaView tamaView;
     private GameView gameView;
-    private View tamaLocked, tamaOpen, gamesLocked, gamesOpen, devBox;
+    private View devBox;
     private int taps;
 
     private int dp(int v) {
@@ -139,6 +143,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(uiStyle == Ui.GLASS ? 0xFF0B2239 : 0xFF1A1412);
         getWindow().setNavigationBarColor(uiStyle == Ui.GLASS ? 0xFF1B4B5A : 0xFF1A1412);
         setContentView(root);
+        rootView = root;
         Ui.applyAll(content, uiStyle);
         refreshStyleButtons();
         refreshDev();
@@ -149,7 +154,8 @@ public class MainActivity extends Activity {
         } else {
             setTab(0);
         }
-        if (userName().isEmpty()) askName();
+        login();
+        openPhoneIfAsked();
     }
 
     private String userName() {
@@ -159,27 +165,55 @@ public class MainActivity extends Activity {
     private void askName() {
         final EditText et = new EditText(this);
         et.setSingleLine(true);
-        et.setHint("Твоё имя");
         et.setText(userName());
         et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
-        boolean first = userName().isEmpty();
-        AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle(first ? "Привет! Как тебя зовут?" : "Новое имя")
+        new AlertDialog.Builder(this)
+                .setTitle("Новое имя")
                 .setView(et)
-                .setCancelable(!first)
-                .setPositiveButton("Готово", null)
-                .create();
-        dlg.show();
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String n = et.getText().toString().trim();
-            if (n.isEmpty()) {
-                et.setError("Введи имя");
-                return;
-            }
-            sp.edit().putString("user_name", n).apply();
-            refreshTexts();
-            dlg.dismiss();
+                .setPositiveButton("Готово", (dd, w) -> {
+                    String n = et.getText().toString().trim();
+                    if (!n.isEmpty()) sp.edit().putString("user_name", n).apply();
+                    refreshTexts();
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void login() {
+        if (Account.unlocked) return;
+        rootView.setVisibility(View.INVISIBLE);
+        Account.gate(this, sp, () -> {
+            // после восстановления аккаунта данные могли измениться
+            recreate();
         });
+    }
+
+    private void openPhoneIfAsked() {
+        if (Account.unlocked && getIntent().getBooleanExtra("phone", false)) {
+            getIntent().removeExtra("phone");
+            PhoneDialog.show(this, sp, look, friendLooks);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        openPhoneIfAsked();
+    }
+
+    private void toggleFriendOnScreen() {
+        if (shownIdx < 0) return;
+        String code = friendCodes.get(shownIdx);
+        if (code.equals(sp.getString("overlay_friend", ""))) {
+            sp.edit().putString("overlay_friend", "").apply();
+        } else if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Сначала дай разрешение (кнопка 1)", Toast.LENGTH_LONG).show();
+        } else {
+            sp.edit().putString("overlay_friend", code).apply();
+            startCrab();
+        }
+        updateHome();
     }
 
     private void refreshTexts() {
@@ -275,10 +309,14 @@ public class MainActivity extends Activity {
             homeLook.copyFrom(look);
             nameLabel.setText("Твой Клод: " + look.name);
             removeFriend.setVisibility(View.GONE);
+            screenFriend.setVisibility(View.GONE);
         } else {
             homeLook.copyFrom(friendLooks.get(shownIdx));
             nameLabel.setText("Друг: " + homeLook.name + "  (" + (shownIdx + 1) + "/" + friendLooks.size() + ")");
             removeFriend.setVisibility(View.VISIBLE);
+            screenFriend.setVisibility(View.VISIBLE);
+            screenFriend.setText(friendCodes.get(shownIdx).equals(sp.getString("overlay_friend", ""))
+                    ? "Убрать друга с экрана" : "Выпустить друга на экран");
         }
         homeCrab.invalidate();
     }
@@ -370,7 +408,7 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (!hasFocus) return;
+        if (!hasFocus || !Account.unlocked) return;
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm == null || !cm.hasPrimaryClip()) return;
@@ -440,7 +478,7 @@ public class MainActivity extends Activity {
         mid.addView(homeCrab, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         mid.addView(arrowR, new LinearLayout.LayoutParams(dp(56), dp(56)));
         l.addView(mid, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(260)));
 
         nameLabel = new TextView(this);
         nameLabel.setGravity(Gravity.CENTER);
@@ -451,6 +489,9 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         removeFriend = button("Удалить друга", v -> {
             if (shownIdx >= 0) {
+                if (friendCodes.get(shownIdx).equals(sp.getString("overlay_friend", ""))) {
+                    sp.edit().putString("overlay_friend", "").apply();
+                }
                 friendLooks.remove(shownIdx);
                 friendCodes.remove(shownIdx);
                 saveFriends();
@@ -460,6 +501,8 @@ public class MainActivity extends Activity {
         });
         fr.addView(removeFriend, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         l.addView(fr);
+        screenFriend = button("Выпустить друга на экран", v -> toggleFriendOnScreen());
+        l.addView(screenFriend);
 
         homeCrab.enablePetting(() -> count("pets"));
         petInfo = new TextView(this);
@@ -486,7 +529,9 @@ public class MainActivity extends Activity {
         l.addView(row);
 
         l.addView(button("Режим сна (вкл/выкл)", v -> sendAction(CrabService.ACTION_TOGGLE_SLEEP)));
-        return l;
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        return sv;
     }
 
     private View buildSettings() {
@@ -532,6 +577,13 @@ public class MainActivity extends Activity {
         styles.addView(glassButton, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         l.addView(styles);
         l.addView(button("Изменить имя", v -> askName()));
+        l.addView(label("Аккаунт"));
+        l.addView(button("Скопировать код аккаунта", v -> Account.copyCode(this, sp)));
+        l.addView(button("Сменить пароль", v -> Account.changePassword(this, sp)));
+        l.addView(button("Выйти из аккаунта", v -> {
+            Account.unlocked = false;
+            recreate();
+        }));
 
         l.addView(label("Надписи над Клодом"));
         CheckBox cb1 = new CheckBox(this);
@@ -603,27 +655,12 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private TextView soon() {
-        TextView t = new TextView(this);
-        t.setText("Coming soon...");
-        t.setTextSize(28);
-        t.setGravity(Gravity.CENTER);
-        return t;
-    }
-
     private View buildTama() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-
-        tamaLocked = soon();
-        root.addView(tamaLocked, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
         LinearLayout open = new LinearLayout(this);
         open.setOrientation(LinearLayout.VERTICAL);
         open.setPadding(dp(12), dp(12), dp(12), dp(8));
         TextView beta = new TextView(this);
-        beta.setText("Тамагочи (бета)");
+        beta.setText("🥚 Тамагочи");
         beta.setTextSize(20);
         open.addView(beta);
         tamaView = new TamaView(this, look, sp);
@@ -643,25 +680,66 @@ public class MainActivity extends Activity {
             row.addView(bt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         open.addView(row);
-        tamaOpen = open;
-        root.addView(open, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        return root;
+        return open;
     }
 
     private View buildGames() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
 
-        gamesLocked = soon();
-        root.addView(gamesLocked, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setGravity(Gravity.CENTER);
+        menu.setPadding(dp(30), dp(20), dp(30), dp(20));
+        TextView t = label("🎮 Во что играем?");
+        t.setGravity(Gravity.CENTER);
+        menu.addView(t);
+        menu.addView(button("🍪 Ловить печеньки", v -> showGame(cookiePage)));
+        menu.addView(button("♟ Шахматы против Клода", v -> {
+            chessView.restart(true);
+            showGame(chessPage);
+        }));
+        menu.addView(button("♟ Шахматы вдвоём", v -> {
+            chessView.restart(false);
+            showGame(chessPage);
+        }));
+        gameMenu = menu;
 
         gameView = new GameView(this, look, sp);
-        gamesOpen = gameView;
-        root.addView(gameView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        cookiePage = gamePage(gameView);
+        chessView = new ChessView(this);
+        chessPage = gamePage(chessView);
+
+        root.addView(gameMenu);
+        root.addView(cookiePage);
+        root.addView(chessPage);
+        showGame(gameMenu);
         return root;
+    }
+
+    private View gamePage(View game) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(8), dp(4), dp(8), dp(4));
+        l.addView(button("← К выбору игры", v -> {
+            gameView.pause();
+            showGame(gameMenu);
+        }));
+        l.addView(game, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        return l;
+    }
+
+    private void showGame(View page) {
+        for (View v : new View[]{gameMenu, cookiePage, chessPage}) {
+            if (v != null) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
+        }
+        fadeIn(page);
+    }
+
+    private void fadeIn(View v) {
+        v.setAlpha(0f);
+        v.setTranslationY(dp(24));
+        v.animate().alpha(1f).translationY(0).setDuration(320)
+                .setInterpolator(new DecelerateInterpolator()).start();
     }
 
     private View buildRoom() {
@@ -675,6 +753,9 @@ public class MainActivity extends Activity {
         roomCrab.enablePetting(() -> count("pets"));
         l.addView(roomCrab, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(240)));
+
+        l.addView(button("📱 Заглянуть в телефон Клода",
+                v -> PhoneDialog.show(this, sp, look, friendLooks)));
 
         EditText nm = new EditText(this);
         nm.setHint("Имя твоего Клода");
@@ -740,10 +821,23 @@ public class MainActivity extends Activity {
             refresh();
         }));
 
-        l.addView(label("Аксессуары"));
+        l.addView(label("🧵 Цвет галстука и бабочки"));
+        l.addView(swatchRow(c -> {
+            look.tieColor = c;
+            refresh();
+        }));
+
+        l.addView(label("👔 Костюмы и пижамы"));
+        addGrid(l, CrabLook.OUTFITS, outfitButtons, i -> {
+            look.outfit = i;
+            refresh();
+        });
+
+        l.addView(label("🎩 Аксессуары"));
         addGrid(l, ACC_NAMES, accButtons, i -> toggleAcc(ACC_FLAGS[i]));
         l.addView(button("Снять всё", v -> {
             look.acc = 0;
+            look.outfit = 0;
             refresh();
         }));
 
@@ -772,7 +866,12 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(18);
-        t.setPadding(0, dp(12), 0, dp(4));
+        t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        t.setBackground(Ui.round(0x26FFFFFF, dp(16)));
+        LinearLayout.LayoutParams lpm = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpm.setMargins(0, dp(14), 0, dp(6));
+        t.setLayoutParams(lpm);
         return t;
     }
 
@@ -816,20 +915,18 @@ public class MainActivity extends Activity {
             Ui.button(flagButtons[i], uiStyle, look.flag == id && !look.rgb);
         }
         Ui.button(rgbButton, uiStyle, look.rgb);
+        for (int i = 0; i < outfitButtons.length; i++) {
+            Ui.button(outfitButtons[i], uiStyle, look.outfit == i);
+        }
         if (roomCrab != null) roomCrab.invalidate();
         updateHome();
     }
 
     private void refreshDev() {
         boolean on = dev();
-        tamaLocked.setVisibility(on ? View.GONE : View.VISIBLE);
-        tamaOpen.setVisibility(on ? View.VISIBLE : View.GONE);
-        gamesLocked.setVisibility(on ? View.GONE : View.VISIBLE);
-        gamesOpen.setVisibility(on ? View.VISIBLE : View.GONE);
         devBox.setVisibility(on ? View.VISIBLE : View.GONE);
         devOffButton.setVisibility(on ? View.VISIBLE : View.GONE);
         devStatus.setText(on ? "Режим разработчика: включён" : "Режим разработчика: выключен");
-        if (on) tamaView.reload();
     }
 
     private void openSettings() {
@@ -838,6 +935,7 @@ public class MainActivity extends Activity {
             pages[i].setVisibility(i == 4 ? View.VISIBLE : View.GONE);
         }
         island.select(-1);
+        fadeIn(pages[4]);
     }
 
     private void setTab(int i) {
@@ -846,7 +944,8 @@ public class MainActivity extends Activity {
             pages[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
         }
         island.select(i);
-        if (i == 2 && dev()) tamaView.reload();
+        fadeIn(pages[i]);
+        if (i == 2) tamaView.reload();
     }
 
     @Override

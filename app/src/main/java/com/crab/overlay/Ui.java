@@ -7,8 +7,10 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 
 /** Два стиля интерфейса: Material 3 и Liquid Glass. */
@@ -59,6 +61,16 @@ final class Ui {
         b.setBackground(new InsetDrawable(r, dp(c, 3)));
         b.setTextColor(0xFFFFFFFF);
         b.setStateListAnimator(null);
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(220)
+                        .setInterpolator(new OvershootInterpolator(3f)).start();
+            }
+            return false;
+        });
         b.setMinHeight(dp(c, 50));
         b.setMinimumHeight(dp(c, 50));
         b.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));

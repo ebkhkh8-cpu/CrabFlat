@@ -23,7 +23,7 @@ public class CrabPainter {
 
     private Canvas cv;
     private float ox, oy, cell;
-    private int curColor, curHat, curScarf, curSock;
+    private int curColor, curHat, curScarf, curSock, curTie;
 
     public CrabPainter() {
         dark.setColor(0xFF1A1A1A);
@@ -69,6 +69,7 @@ public class CrabPainter {
         curHat = look.hatColor;
         curScarf = look.scarfColor;
         curSock = look.sockColor;
+        curTie = look.tieColor;
 
         int[] cols = {3, 5, 9, 11};
         if (look.has(CrabLook.WINGS)) wings(bob);
@@ -100,6 +101,8 @@ public class CrabPainter {
         if (legs && look.has(CrabLook.STOCKINGS)) {
             for (int col : cols) stockings(col, 6, 5 + legH(col, walking, phase));
         }
+
+        if (look.outfit != 0) outfit(look, bob, armL, armR, walking, phase, legs);
 
         if (eyes == EYES_OPEN) {
             rc(dark, 4, 2 + bob, 1, 2);
@@ -138,6 +141,9 @@ public class CrabPainter {
         if (look.has(CrabLook.NINJA)) ninja(bob);
         if (look.has(CrabLook.LASER)) laser(bob);
         if (look.has(CrabLook.CHAIN)) chain(bob);
+        if (look.has(CrabLook.BOW)) bow(bob);
+        if (look.has(CrabLook.BEARD)) beard(bob);
+        if (look.has(CrabLook.CHEF)) chef(bob);
     }
 
     private void chevrons(float bob) {
@@ -189,10 +195,10 @@ public class CrabPainter {
     }
 
     private void bowtie(float bob) {
-        p.setColor(0xFFD32F2F);
+        p.setColor(tc(0xFFD32F2F));
         poly(p, 7.5f, 5.0f + bob, 6.0f, 4.2f + bob, 6.0f, 5.8f + bob);
         poly(p, 7.5f, 5.0f + bob, 9.0f, 4.2f + bob, 9.0f, 5.8f + bob);
-        p.setColor(0xFF9E1B1B);
+        p.setColor(tc(0xFF9E1B1B));
         rc(p, 7.1f, 4.7f + bob, 0.8f, 0.6f);
     }
 
@@ -421,7 +427,7 @@ public class CrabPainter {
     }
 
     private void tie(float bob) {
-        p.setColor(0xFF283593);
+        p.setColor(tc(0xFF283593));
         rc(p, 7.1f, 4.9f + bob, 0.8f, 0.5f);
         poly(p, 7.1f, 5.4f + bob, 7.9f, 5.4f + bob, 8.2f, 6.8f + bob, 7.5f, 7.3f + bob, 6.8f, 6.8f + bob);
     }
@@ -467,5 +473,95 @@ public class CrabPainter {
         cv.drawPath(path, st);
         p.setColor(0xFFFFC107);
         cv.drawCircle(X(7.5f), Y(6.5f + bob), cell * 0.45f, p);
+    }
+
+    private int tc(int def) {
+        return curTie != 0 ? curTie : def;
+    }
+
+    private void outfit(CrabLook look, float bob, float armL, float armR,
+                        boolean walking, int phase, boolean legs) {
+        int o = look.outfit;
+        int[] main = {0, 0xFF212121, 0xFF1A2A5E, 0xFF6B7078, 0xFF0D0D0D, 0xFF7EC8F2,
+                0xFFF8A5C2, 0xFF5E8C61, 0xFF1565C0, 0xFFF5F5F5, 0xFFD32F2F};
+        if (o < 0 || o >= main.length) return;
+        int col = main[o];
+        p.setColor(col);
+        rc(p, 2, 4.2f + bob, 11, 1.8f);
+        rc(p, 1.1f, 2 + bob + armL, 0.9f, 2);
+        rc(p, 13, 2 + bob + armR, 0.9f, 2);
+        if (legs && o != 8 && o != 10) {
+            p.setColor(o == 9 ? 0xFF455A64 : col);
+            for (int c : new int[]{3, 5, 9, 11}) rc(p, c, 6, 1, legH(c, walking, phase) - 1.5f);
+        }
+        if (o <= 4) {                      // деловые костюмы и смокинг
+            p.setColor(0xFFFFFFFF);
+            poly(p, 5.6f, 4.2f + bob, 9.4f, 4.2f + bob, 7.5f, 6 + bob);
+            st.setColor(0x66FFFFFF);
+            st.setStrokeWidth(cell * 0.15f);
+            cv.drawLine(X(5.6f), Y(4.2f + bob), X(7.5f), Y(6 + bob), st);
+            cv.drawLine(X(9.4f), Y(4.2f + bob), X(7.5f), Y(6 + bob), st);
+            if (o == 4) {
+                bowtie(bob - 0.4f);
+            } else {
+                p.setColor(tc(0xFFC62828));
+                poly(p, 7.1f, 4.3f + bob, 7.9f, 4.3f + bob, 8.0f, 5.5f + bob, 7.5f, 6 + bob, 7.0f, 5.5f + bob);
+            }
+            p.setColor(0xFFFFFFFF);
+            rc(p, 10.6f, 4.7f + bob, 1.3f, 0.35f);
+        } else if (o == 5 || o == 6) {     // пижамы в горошек
+            p.setColor(0xFFFFFFFF);
+            for (int i = 0; i < 10; i++) {
+                cv.drawCircle(X(2.6f + i * 1.1f), Y((i % 2 == 0 ? 4.7f : 5.5f) + bob), cell * 0.22f, p);
+            }
+            if ((look.acc & CrabLook.HEAD_MASK) == 0) {
+                p.setColor(hc(col));
+                poly(p, 3.5f, bob + 0.1f, 8, bob - 2.4f, 13.5f, bob - 0.6f, 11.5f, bob + 0.1f);
+                p.setColor(0xFFFFFFFF);
+                rc(p, 3.2f, bob - 0.3f, 8.8f, 0.6f);
+                cv.drawCircle(X(13.5f), Y(bob - 0.5f), cell * 0.55f, p);
+            }
+        } else if (o == 7) {               // худи
+            p.setColor(0x33000000);
+            rr(p, 5, 5 + bob, 10, 6 + bob, 0.3f);
+            p.setColor(0xFFFFFFFF);
+            rc(p, 6.4f, 4.2f + bob, 0.25f, 1);
+            rc(p, 8.4f, 4.2f + bob, 0.25f, 1);
+        } else if (o == 8) {               // супергерой
+            p.setColor(0xFFFFD600);
+            poly(p, 6, 4.4f + bob, 9, 4.4f + bob, 7.5f, 6 + bob);
+            p.setColor(0xFFD32F2F);
+            rc(p, 2, 5.5f + bob, 11, 0.5f);
+        } else if (o == 9) {               // доктор
+            p.setColor(0xFFB0BEC5);
+            rc(p, 7.4f, 4.2f + bob, 0.2f, 1.8f);
+            p.setColor(0xFFE53935);
+            rc(p, 10, 4.9f + bob, 1.4f, 0.4f);
+            rc(p, 10.5f, 4.4f + bob, 0.4f, 1.4f);
+        } else {                           // спортивная форма
+            p.setColor(0xFFFFFFFF);
+            rc(p, 2, 4.6f + bob, 11, 0.3f);
+            rc(p, 7.2f, 5.0f + bob, 0.6f, 1);
+        }
+    }
+
+    private void bow(float bob) {
+        p.setColor(0xFFEC407A);
+        poly(p, 10.5f, bob - 0.6f, 8.9f, bob - 1.6f, 8.9f, bob + 0.4f);
+        poly(p, 10.5f, bob - 0.6f, 12.1f, bob - 1.6f, 12.1f, bob + 0.4f);
+        cv.drawCircle(X(10.5f), Y(bob - 0.6f), cell * 0.4f, p);
+    }
+
+    private void beard(float bob) {
+        p.setColor(0xFFECEFF1);
+        poly(p, 4.8f, 4.5f + bob, 10.2f, 4.5f + bob, 9.4f, 6.6f + bob, 7.5f, 7.6f + bob, 5.6f, 6.6f + bob);
+    }
+
+    private void chef(float bob) {
+        p.setColor(hc(0xFFFAFAFA));
+        cv.drawCircle(X(5.6f), Y(bob - 2.0f), cell * 1.2f, p);
+        cv.drawCircle(X(7.5f), Y(bob - 2.6f), cell * 1.4f, p);
+        cv.drawCircle(X(9.4f), Y(bob - 2.0f), cell * 1.2f, p);
+        rc(p, 4.8f, bob - 1.8f, 5.4f, 1.9f);
     }
 }
