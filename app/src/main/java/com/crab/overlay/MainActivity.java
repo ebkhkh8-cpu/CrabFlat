@@ -956,7 +956,7 @@ public class MainActivity extends Activity {
     }
 
     private void showGame(View page) {
-        for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
+        for (View v : new View[]{gameMenu, cookiePage, clickerPage, chessMenu, chessPage, minePage, seaPage}) {
             if (v != null) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
         }
         for (View v : extra) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
