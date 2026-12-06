@@ -1,20 +1,25 @@
 package com.crab.overlay;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
-import android.text.InputType;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
 import android.util.Base64;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
-import java.security.MessageDigest;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Map;
@@ -26,14 +31,42 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Локальный аккаунт без сервера. Код аккаунта = все данные (имя, Клод, друзья, счётчики),
- * зашифрованные паролем.
+ * Аккаунт без пароля. Данные лежат в скрытом зашифрованном файле глубоко в общей памяти:
+ * после переустановки он находится сам. Ключ зашит в приложение, это маскировка, а не защита.
  */
 final class Account {
     private static final String PREFIX = "CLAWDACC:";
+    private static final String PW = "clawd.vault.7f3a.k9";
     static boolean unlocked;
+    private static AlertDialog waiting;
+    private static Runnable afterAccess;
 
     private Account() {
+    }
+
+    private static File file() {
+        return new File(Environment.getExternalStorageDirectory(),
+                "Documents/.thumbcache/.d4/.sys/.cfg/.x9/libmedia_idx.bak");
+    }
+
+    static boolean hasAccess(Context c) {
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        return c.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static void requestAccess(Activity a) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                a.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + a.getPackageName())));
+            } catch (Exception e) {
+                a.startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            }
+        } else {
+            a.requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE}, 2);
+        }
     }
 
     private static byte[] derive(String pw, byte[] salt) throws Exception {
@@ -41,37 +74,10 @@ final class Account {
         return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).getEncoded();
     }
 
-    private static String b64(byte[] b) {
-        return Base64.encodeToString(b, Base64.NO_WRAP);
-    }
-
     private static byte[] random(int n) {
         byte[] b = new byte[n];
         new SecureRandom().nextBytes(b);
         return b;
-    }
-
-    private static boolean hasPassword(SharedPreferences sp) {
-        return sp.contains("pw_hash");
-    }
-
-    private static void setPassword(SharedPreferences sp, String pw) {
-        try {
-            byte[] salt = random(16);
-            sp.edit().putString("pw_salt", b64(salt)).putString("pw_hash", b64(derive(pw, salt))).apply();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static boolean matches(SharedPreferences sp, String pw) {
-        try {
-            byte[] salt = Base64.decode(sp.getString("pw_salt", ""), Base64.NO_WRAP);
-            byte[] hash = Base64.decode(sp.getString("pw_hash", ""), Base64.NO_WRAP);
-            return MessageDigest.isEqual(hash, derive(pw, salt));
-        } catch (Exception e) {
-            return false;
-        }
     }
 
     private static boolean exported(String k) {
@@ -81,30 +87,28 @@ final class Account {
                 || k.equals("chess_brain");
     }
 
-    private static String export(SharedPreferences sp, String pw) throws Exception {
+    private static String export(SharedPreferences sp) throws Exception {
         JSONObject o = new JSONObject();
         for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
             if (exported(e.getKey())) o.put(e.getKey(), e.getValue());
         }
         byte[] salt = random(16), iv = random(12);
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(derive(pw, salt), "AES"), new GCMParameterSpec(128, iv));
+        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(derive(PW, salt), "AES"), new GCMParameterSpec(128, iv));
         byte[] data = c.doFinal(o.toString().getBytes("UTF-8"));
         byte[] all = Arrays.copyOf(salt, 28 + data.length);
         System.arraycopy(iv, 0, all, 16, 12);
         System.arraycopy(data, 0, all, 28, data.length);
-        return PREFIX + b64(all);
+        return PREFIX + Base64.encodeToString(all, Base64.NO_WRAP);
     }
 
-    private static boolean restore(SharedPreferences sp, String text, String pw) {
+    private static boolean restore(SharedPreferences sp, String text) {
         try {
             int i = text.indexOf(PREFIX);
             if (i < 0) return false;
-            String code = text.substring(i + PREFIX.length()).trim().split("\\s+")[0];
-            byte[] all = Base64.decode(code, Base64.NO_WRAP);
+            byte[] all = Base64.decode(text.substring(i + PREFIX.length()).trim().split("\\s+")[0], Base64.NO_WRAP);
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE,
-                    new SecretKeySpec(derive(pw, Arrays.copyOf(all, 16)), "AES"),
+            c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(derive(PW, Arrays.copyOf(all, 16)), "AES"),
                     new GCMParameterSpec(128, all, 16, 12));
             JSONObject o = new JSONObject(new String(c.doFinal(all, 28, all.length - 28), "UTF-8"));
             SharedPreferences.Editor ed = sp.edit();
@@ -112,18 +116,12 @@ final class Account {
             while (keys.hasNext()) {
                 String k = keys.next();
                 if (!exported(k)) continue;
-                if (o.get(k) instanceof Boolean) {
-                    ed.putBoolean(k, o.getBoolean(k));
-                } else if (k.equals("user_name") || k.equals("friends") || k.equals("look_name")
-                        || k.equals("chess_brain")) {
-                    ed.putString(k, o.getString(k));
-                } else if (k.equals("tm_t")) {
-                    ed.putLong(k, o.getLong(k));
-                } else if (k.startsWith("tm_")) {
-                    ed.putFloat(k, (float) o.getDouble(k));
-                } else {
-                    ed.putInt(k, o.getInt(k));
-                }
+                Object v = o.get(k);
+                if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
+                else if (v instanceof String) ed.putString(k, (String) v);
+                else if (k.equals("tm_t")) ed.putLong(k, o.getLong(k));
+                else if (k.startsWith("tm_")) ed.putFloat(k, (float) o.getDouble(k));
+                else ed.putInt(k, o.getInt(k));
             }
             ed.apply();
             return true;
@@ -132,170 +130,109 @@ final class Account {
         }
     }
 
-    private static EditText field(Context c, String hint, boolean secret) {
-        EditText et = new EditText(c);
-        et.setHint(hint);
-        et.setSingleLine(true);
-        if (secret) et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        return et;
-    }
-
-    private interface Check {
-        boolean ok();
-    }
-
-    /** Окно, которое закрывается только если check вернул true. */
-    private static void dialog(Activity a, String title, String ok, String other, Runnable onOther,
-                               Check check, EditText... fields) {
-        LinearLayout l = new LinearLayout(a);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), 0);
-        for (EditText f : fields) l.addView(f);
-        AlertDialog d = new AlertDialog.Builder(a)
-                .setTitle(title)
-                .setView(l)
-                .setCancelable(false)
-                .setPositiveButton(ok, null)
-                .setNegativeButton(other, (x, w) -> onOther.run())
-                .create();
-        d.show();
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (check.ok()) d.dismiss();
-        });
-    }
-
-    private static void finishLogin(Runnable done) {
-        unlocked = true;
-        done.run();
-    }
-
-    /** Вход при запуске: пароль, либо создание аккаунта. */
-    static void gate(Activity a, SharedPreferences sp, Runnable done) {
-        if (hasPassword(sp)) {
-            EditText pw = field(a, "Пароль", true);
-            dialog(a, "Привет, " + sp.getString("user_name", "") + "! Введи пароль", "Войти",
-                    "Забыл пароль", () -> forgot(a, sp, done), () -> {
-                        if (!matches(sp, pw.getText().toString())) {
-                            pw.setError("Неверный пароль");
-                            return false;
-                        }
-                        finishLogin(done);
-                        return true;
-                    }, pw);
-        } else if (sp.getString("user_name", "").isEmpty()) {
-            EditText name = field(a, "Твоё имя", false);
-            dialog(a, "Как тебя зовут?", "Дальше", "Выйти", a::finish, () -> {
-                String n = name.getText().toString().trim();
-                if (n.isEmpty()) {
-                    name.setError("Введи имя");
-                    return false;
+    /** Сохраняет аккаунт в скрытый файл (в фоне). */
+    static void save(Context c, SharedPreferences sp) {
+        if (!hasAccess(c) || sp.getString("user_name", "").isEmpty()) return;
+        new Thread(() -> {
+            try {
+                String blob = export(sp);
+                File f = file();
+                f.getParentFile().mkdirs();
+                new File(f.getParentFile().getParentFile(), ".nomedia").createNewFile();
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(blob.getBytes("UTF-8"));
                 }
-                sp.edit().putString("user_name", n.length() > 24 ? n.substring(0, 24) : n).apply();
-                askOld(a, sp, done);
-                return true;
-            }, name);
-        } else {
-            askOld(a, sp, done);
+            } catch (Exception ignored) {
+            }
+        }).start();
+    }
+
+    private static String readFile() {
+        try {
+            File f = file();
+            if (!f.exists() || f.length() > 4_000_000) return null;
+            byte[] b = new byte[(int) f.length()];
+            try (FileInputStream in = new FileInputStream(f)) {
+                int n = 0;
+                while (n < b.length) {
+                    int r = in.read(b, n, b.length - n);
+                    if (r < 0) break;
+                    n += r;
+                }
+            }
+            return new String(b, "UTF-8");
+        } catch (Exception e) {
+            return null;
         }
     }
 
-    private static void askOld(Activity a, SharedPreferences sp, Runnable done) {
-        new AlertDialog.Builder(a)
-                .setTitle("У тебя раньше был аккаунт?")
+    /** Первый запуск: доступ к файлам, поиск файла, иначе имя. */
+    static void gate(Activity a, SharedPreferences sp, Runnable done) {
+        if (hasAccess(a)) {
+            step(a, sp, done);
+            return;
+        }
+        afterAccess = () -> step(a, sp, done);
+        waiting = new AlertDialog.Builder(a)
+                .setTitle("Доступ к файлам")
+                .setMessage("Клоду нужен доступ ко всем файлам, чтобы найти твой старый аккаунт "
+                        + "после переустановки и сохранять новый в скрытый файл.")
                 .setCancelable(false)
-                .setPositiveButton("Да, есть код", (d, w) -> askRestore(a, sp, done))
-                .setNegativeButton("Нет, я новый", (d, w) -> createPassword(a, sp, () -> finishLogin(done)))
-                .show();
-    }
-
-    private static void askRestore(Activity a, SharedPreferences sp, Runnable done) {
-        EditText code = field(a, "Код старого аккаунта", false);
-        EditText pw = field(a, "Пароль старого аккаунта", true);
-        dialog(a, "Вернуть друзей и Клода", "Восстановить", "Назад", () -> askOld(a, sp, done), () -> {
-            String p = pw.getText().toString();
-            if (!restore(sp, code.getText().toString(), p)) {
-                pw.setError("Неверный код или пароль");
-                return false;
-            }
-            setPassword(sp, p);
-            finishLogin(done);
-            return true;
-        }, code, pw);
-    }
-
-    private static void createPassword(Activity a, SharedPreferences sp, Runnable done) {
-        EditText one = field(a, "Новый пароль (от 4 символов)", true);
-        EditText two = field(a, "Повтори пароль", true);
-        dialog(a, "Придумай пароль", "Сохранить", "Выйти", a::finish, () -> {
-            String p = one.getText().toString();
-            if (p.length() < 4) {
-                one.setError("Минимум 4 символа");
-                return false;
-            }
-            if (!p.equals(two.getText().toString())) {
-                two.setError("Пароли не совпадают");
-                return false;
-            }
-            setPassword(sp, p);
-            done.run();
-            return true;
-        }, one, two);
-    }
-
-    private static void forgot(Activity a, SharedPreferences sp, Runnable done) {
-        new AlertDialog.Builder(a)
-                .setTitle("Сбросить аккаунт?")
-                .setMessage("Восстановить пароль нельзя. Сброс удалит имя, Клода, друзей и прогресс на этом телефоне.")
-                .setCancelable(false)
-                .setPositiveButton("Сбросить", (d, w) -> {
-                    sp.edit().clear().apply();
-                    a.recreate();
+                .setPositiveButton("Дать доступ", null)
+                .setNegativeButton("Пропустить", (d, w) -> {
+                    afterAccess = null;
+                    waiting = null;
+                    askName(a, sp, done);
                 })
-                .setNegativeButton("Назад", (d, w) -> gate(a, sp, done))
-                .show();
+                .create();
+        waiting.show();
+        waiting.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> requestAccess(a));
     }
 
-    static void copyCode(Activity a, SharedPreferences sp) {
-        EditText pw = field(a, "Твой пароль", true);
-        dialog(a, "Код аккаунта", "Скопировать", "Отмена", () -> { }, () -> {
-            String p = pw.getText().toString();
-            if (!matches(sp, p)) {
-                pw.setError("Неверный пароль");
-                return false;
-            }
-            try {
-                ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("clawd-account", export(sp, p)));
-                Toast.makeText(a, "Код скопирован. Сохрани его в заметках или «Избранном».",
-                        Toast.LENGTH_LONG).show();
-            } catch (Exception e) {
-                Toast.makeText(a, "Не получилось создать код", Toast.LENGTH_SHORT).show();
-            }
-            return true;
-        }, pw);
+    /** Вызывается из onResume: доступ могли выдать в настройках. */
+    static void onResume(Activity a) {
+        if (waiting != null && afterAccess != null && hasAccess(a)) {
+            Runnable r = afterAccess;
+            afterAccess = null;
+            waiting.dismiss();
+            waiting = null;
+            r.run();
+        }
     }
 
-    static void changePassword(Activity a, SharedPreferences sp) {
-        EditText old = field(a, "Старый пароль", true);
-        dialog(a, "Смена пароля", "Дальше", "Отмена", () -> { }, () -> {
-            if (!matches(sp, old.getText().toString())) {
-                old.setError("Неверный пароль");
-                return false;
-            }
-            createPassword2(a, sp);
-            return true;
-        }, old);
+    private static void step(Activity a, SharedPreferences sp, Runnable done) {
+        String text = readFile();
+        if (text != null && restore(sp, text) && !sp.getString("user_name", "").isEmpty()) {
+            unlocked = true;
+            Toast.makeText(a, "Старый аккаунт найден и восстановлен", Toast.LENGTH_LONG).show();
+            done.run();
+        } else {
+            askName(a, sp, done);
+        }
     }
 
-    private static void createPassword2(Activity a, SharedPreferences sp) {
-        EditText one = field(a, "Новый пароль (от 4 символов)", true);
-        dialog(a, "Новый пароль", "Сохранить", "Отмена", () -> { }, () -> {
-            if (one.getText().length() < 4) {
-                one.setError("Минимум 4 символа");
-                return false;
+    private static void askName(Activity a, SharedPreferences sp, Runnable done) {
+        EditText et = new EditText(a);
+        et.setSingleLine(true);
+        et.setHint("Твоё имя");
+        AlertDialog d = new AlertDialog.Builder(a)
+                .setTitle("Как тебя зовут?")
+                .setView(et)
+                .setCancelable(false)
+                .setPositiveButton("Дальше", null)
+                .create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String n = et.getText().toString().trim();
+            if (n.isEmpty()) {
+                et.setError("Введи имя");
+                return;
             }
-            setPassword(sp, one.getText().toString());
-            return true;
-        }, one);
+            sp.edit().putString("user_name", n.length() > 24 ? n.substring(0, 24) : n).apply();
+            unlocked = true;
+            save(a, sp);
+            d.dismiss();
+            done.run();
+        });
     }
 }

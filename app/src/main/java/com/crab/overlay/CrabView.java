@@ -20,6 +20,9 @@ public class CrabView extends View {
     int alarmHour = -1;
     int alarmMinute;
     boolean reading;
+    String bubble = "";
+    long bubbleUntil;
+    private final Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
     String line1 = "";
     String line2 = "";
     final CrabLook look = new CrabLook();
@@ -80,15 +83,34 @@ public class CrabView extends View {
         float bob = walking ? (phase == 0 ? 0f : -0.3f) : (float) (Math.sin(t / 500.0) * 0.1);
 
         float cx = getWidth() / 2f;
-        c.drawText(line1, cx, 14 * d, outline);
-        c.drawText(line1, cx, 14 * d, fill);
-        c.drawText(line2, cx, 28 * d, outline);
-        c.drawText(line2, cx, 28 * d, fill);
+        if (t < bubbleUntil) {
+            drawBubble(c, cx);
+        } else {
+            c.drawText(line1, cx, 14 * d, outline);
+            c.drawText(line1, cx, 14 * d, fill);
+            c.drawText(line2, cx, 28 * d, outline);
+            c.drawText(line2, cx, 28 * d, fill);
+        }
 
         boolean blink = (t % 4000) < 130;
         painter.draw(c, ox, oy, cell, look, walking, phase, bob,
                 reading ? CrabPainter.EYES_READING
                         : (blink ? CrabPainter.EYES_BLINK : CrabPainter.EYES_OPEN), true);
+    }
+
+    private void drawBubble(Canvas c, float cx) {
+        bp.setTextSize(12 * d);
+        bp.setTypeface(Typeface.DEFAULT_BOLD);
+        bp.setTextAlign(Paint.Align.CENTER);
+        String s = bubble;
+        while (s.length() > 3 && bp.measureText(s) > getWidth() - 24 * d) s = s.substring(0, s.length() - 2) + "…";
+        float w = Math.min(getWidth() - 4 * d, bp.measureText(s) + 20 * d);
+        pf.setColor(0xFFFFFFFF);
+        c.drawRoundRect(cx - w / 2, 4 * d, cx + w / 2, 34 * d, 15 * d, 15 * d, pf);
+        c.drawCircle(cx + 6 * d, 40 * d, 4 * d, pf);
+        c.drawCircle(cx + 11 * d, 47 * d, 2.5f * d, pf);
+        bp.setColor(0xFF222222);
+        c.drawText(s, cx, 24 * d, bp);
     }
 
     private void drawSleep(Canvas c) {

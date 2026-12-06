@@ -36,6 +36,7 @@ import java.util.Random;
 public class CrabService extends Service implements Choreographer.FrameCallback {
     static final String ACTION_TOGGLE_PIN = "com.crab.overlay.TOGGLE_PIN";
     static final String ACTION_TOGGLE_SLEEP = "com.crab.overlay.TOGGLE_SLEEP";
+    static final String ACTION_COMMAND = "com.crab.overlay.COMMAND";
     static final String ACTION_STOP = "com.crab.overlay.STOP";
     static final String CHANNEL = "crab";
     static final int NOTIF_ID = 1;
@@ -61,6 +62,8 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
     private int frames, fps;
     private String stats2 = "";
     private boolean saving;
+    private long lastTap;
+    private int tapCount;
     private float speed = 1f;
     private View sheet;
     private FriendCrab friend;
@@ -141,6 +144,35 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
                 if (!sleepMode) setPinned(!pinned);
             } else if (ACTION_TOGGLE_SLEEP.equals(intent.getAction()) && attached) {
                 setSleep(!sleepMode);
+            } else if (ACTION_COMMAND.equals(intent.getAction()) && attached) {
+                Commands.run(this, handler, intent.getStringExtra("text"), new Commands.Host() {
+                    @Override
+                    public void say(String s) {
+                        crab.bubble = s;
+                        crab.bubbleUntil = SystemClock.uptimeMillis() + 3200;
+                    }
+
+                    @Override
+                    public void toggleSleep() {
+                        setSleep(!sleepMode);
+                    }
+
+                    @Override
+                    public void togglePin() {
+                        if (!sleepMode) setPinned(!pinned);
+                    }
+
+                    @Override
+                    public void stop() {
+                        stopForeground(true);
+                        stopSelf();
+                    }
+
+                    @Override
+                    public String stats() {
+                        return stats2;
+                    }
+                });
             }
         }
         return START_STICKY;
@@ -181,6 +213,22 @@ public class CrabService extends Service implements Choreographer.FrameCallback 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 handler.removeCallbacks(longPress);
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && !moved
+                        && now - ev.getDownTime() < 400) {
+                    if (now - lastTap > 600) tapCount = 0;
+                    tapCount++;
+                    lastTap = now;
+                    if (tapCount >= 3) {
+                        tapCount = 0;
+                        crab.bubble = "Слушаю";
+                        crab.bubbleUntil = now + 2000;
+                        try {
+                            startActivity(new Intent(this, CommandActivity.class)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
                 // короткий тап, пока Клод читает: открыть его телефон
                 if (ev.getActionMasked() == MotionEvent.ACTION_UP && !moved && crab.reading
                         && ev.getEventTime() - ev.getDownTime() < 500) {

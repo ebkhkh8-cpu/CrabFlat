@@ -115,6 +115,16 @@ public class MainActivity extends Activity {
     private static final String[] TOGGLE_NAMES = {"Бессмертие в печеньках", "Видеть мины",
             "Видеть корабли", "Турбо-краб на экране"};
     private final Button[] toggleButtons = new Button[TOGGLES.length];
+    private static final String[] ACC3_NAMES = {"Фуражка капитана", "Шапка-бини", "Берет", "3D-очки",
+            "Клыки", "Звёздочки над головой", "Гарнитура", "Жемчуг", "Зонтик"};
+    private static final int[] ACC3_FLAGS = {CrabLook.SAILOR, CrabLook.BEANIE, CrabLook.BERET,
+            CrabLook.GLASSES3D, CrabLook.FANGS, CrabLook.DIZZY, CrabLook.HEADSET, CrabLook.PEARLS,
+            CrabLook.UMBRELLA};
+    private static final String[] DEV3_NAMES = {"Крылья дракона", "Галактика", "Молния", "Глаза робота"};
+    private static final int[] DEV3_FLAGS = {CrabLook.D_DRAGON, CrabLook.D_GALAXY, CrabLook.D_LIGHTNING,
+            CrabLook.D_ROBOT};
+    private final Button[] acc3Buttons = new Button[ACC3_NAMES.length];
+    private final Button[] dev3Buttons = new Button[DEV3_NAMES.length];
     private MineView mineView;
     private Button sleepButton;
     private SeaView seaView;
@@ -212,6 +222,10 @@ public class MainActivity extends Activity {
 
     private void login() {
         if (Account.unlocked) return;
+        if (!userName().isEmpty()) {
+            Account.unlocked = true;
+            return;
+        }
         rootView.setVisibility(View.INVISIBLE);
         Account.gate(this, sp, () -> {
             // после восстановления аккаунта данные могли измениться
@@ -611,13 +625,18 @@ public class MainActivity extends Activity {
         l.addView(styles);
         l.addView(button("Изменить имя", v -> askName()));
         buildEditor(l);
-        l.addView(label("Аккаунт"));
-        l.addView(button("Скопировать код аккаунта", v -> Account.copyCode(this, sp)));
-        l.addView(button("Сменить пароль", v -> Account.changePassword(this, sp)));
-        l.addView(button("Выйти из аккаунта", v -> {
-            Account.unlocked = false;
-            recreate();
+        l.addView(label("Аккаунт и помощник"));
+        l.addView(button("Сохранить аккаунт в скрытый файл", v -> {
+            Account.save(this, sp);
+            toast(Account.hasAccess(this) ? "Сохранено" : "Нет доступа к файлам");
         }));
+        l.addView(button("Дать доступ ко всем файлам", v -> Account.requestAccess(this)));
+        l.addView(button("Включить «Помощник Клода» (рисование)",
+                v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        TextView hint = new TextView(this);
+        hint.setText("Тапни по Клоду на экране 3 раза и напиши команду: «открой ютуб», "
+                + "«нарисуй краба», «спи», «время».");
+        l.addView(hint);
 
         l.addView(label("Надписи над Клодом"));
         CheckBox cb1 = new CheckBox(this);
@@ -659,6 +678,7 @@ public class MainActivity extends Activity {
             sp.edit().putBoolean("unlock_dev", false).apply();
             look.acc &= ~CrabLook.DEV_MASK;
             look.acc2 &= ~CrabLook.DEV2_MASK;
+            look.acc3 &= ~CrabLook.DEV3_MASK;
             look.rgb = false;
             look.flag = 0;
             if (gameView != null) gameView.pause();
@@ -1021,9 +1041,11 @@ public class MainActivity extends Activity {
         l.addView(label("🎩 Аксессуары"));
         addGrid(l, ACC_NAMES, accButtons, i -> toggleAcc(ACC_FLAGS[i]));
         addGrid(l, ACC2_NAMES, acc2Buttons, i -> toggleAcc2(ACC2_FLAGS[i]));
+        addGrid(l, ACC3_NAMES, acc3Buttons, i -> toggleAcc3(ACC3_FLAGS[i]));
         l.addView(button("Снять всё", v -> {
             look.acc = 0;
             look.acc2 = 0;
+            look.acc3 = 0;
             look.outfit = 0;
             refresh();
         }));
@@ -1033,6 +1055,7 @@ public class MainActivity extends Activity {
         box.addView(label("Режим разработчика"));
         addGrid(box, DEV_NAMES, devButtons, i -> toggleAcc(DEV_FLAGS[i]));
         addGrid(box, DEV2_NAMES, dev2Buttons, i -> toggleAcc2(DEV2_FLAGS[i]));
+        addGrid(box, DEV3_NAMES, dev3Buttons, i -> toggleAcc3(DEV3_FLAGS[i]));
 
         box.addView(label("🛠 Инструменты разработчика"));
         addGrid(box, TOGGLE_NAMES, toggleButtons, i -> {
@@ -1122,11 +1145,26 @@ public class MainActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
+    private void toggleAcc3(int flag) {
+        if ((look.acc3 & flag) == 0) {
+            if ((flag & CrabLook.HEAD3) != 0) {
+                look.acc &= ~HEAD;
+                look.acc2 &= ~CrabLook.HEAD2;
+                look.acc3 &= ~CrabLook.HEAD3;
+            }
+            look.acc3 |= flag;
+        } else {
+            look.acc3 &= ~flag;
+        }
+        refresh();
+    }
+
     private void toggleAcc2(int flag) {
         if ((look.acc2 & flag) == 0) {
             if ((flag & CrabLook.HEAD2) != 0) {
                 look.acc &= ~HEAD;
                 look.acc2 &= ~CrabLook.HEAD2;
+                look.acc3 &= ~CrabLook.HEAD3;
             }
             look.acc2 |= flag;
         } else {
@@ -1136,7 +1174,10 @@ public class MainActivity extends Activity {
     }
 
     private void toggleAcc(int flag) {
-        if ((look.acc & flag) == 0 && (flag & HEAD) != 0) look.acc2 &= ~CrabLook.HEAD2;
+        if ((look.acc & flag) == 0 && (flag & HEAD) != 0) {
+            look.acc2 &= ~CrabLook.HEAD2;
+            look.acc3 &= ~CrabLook.HEAD3;
+        }
         if ((look.acc & flag) == 0) {
             int group = (flag & HEAD) != 0 ? HEAD : ((flag & EYEWEAR) != 0 ? EYEWEAR : 0);
             look.acc = (look.acc & ~group) | flag;
@@ -1159,6 +1200,12 @@ public class MainActivity extends Activity {
             Ui.button(flagButtons[i], uiStyle, look.flag == id && !look.rgb);
         }
         Ui.button(rgbButton, uiStyle, look.rgb);
+        for (int i = 0; i < acc3Buttons.length; i++) {
+            Ui.button(acc3Buttons[i], uiStyle, look.has3(ACC3_FLAGS[i]));
+        }
+        for (int i = 0; i < dev3Buttons.length; i++) {
+            Ui.button(dev3Buttons[i], uiStyle, look.has3(DEV3_FLAGS[i]));
+        }
         for (int i = 0; i < acc2Buttons.length; i++) {
             Ui.button(acc2Buttons[i], uiStyle, look.has2(ACC2_FLAGS[i]));
         }
@@ -1205,6 +1252,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         gameView.pause();
+        Account.save(this, sp);
         unregisterReceiver(battery);
     }
 
@@ -1212,6 +1260,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        Account.onResume(this);
         refreshCloud();
         status.setText(Settings.canDrawOverlays(this)
                 ? "Разрешение: есть"
