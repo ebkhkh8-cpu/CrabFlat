@@ -84,7 +84,8 @@ final class Account {
         return k.startsWith("look_") || k.startsWith("tm_") || k.equals("friends")
                 || k.equals("user_name") || k.equals("pets") || k.equals("cookies")
                 || k.equals("game_best") || k.startsWith("ui_") || k.startsWith("crab_")
-                || k.equals("chess_brain");
+                || k.equals("chess_brain") || k.startsWith("clk_") || k.equals("snake_best")
+                || k.equals("g2048_best") || k.equals("flap_best");
     }
 
     private static String export(SharedPreferences sp) throws Exception {
@@ -119,6 +120,7 @@ final class Account {
                 Object v = o.get(k);
                 if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
                 else if (v instanceof String) ed.putString(k, (String) v);
+                else if (k.equals("clk_score")) ed.putLong(k, o.getLong(k));
                 else if (k.equals("tm_t")) ed.putLong(k, o.getLong(k));
                 else if (k.startsWith("tm_")) ed.putFloat(k, (float) o.getDouble(k));
                 else ed.putInt(k, o.getInt(k));

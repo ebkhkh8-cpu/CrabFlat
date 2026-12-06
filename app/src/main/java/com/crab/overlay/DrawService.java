@@ -39,6 +39,29 @@ public class DrawService extends AccessibilityService {
     public void onInterrupt() {
     }
 
+    /** Одновременные касания в точках (до 10). */
+    void tap(List<float[]> pts, Runnable done) {
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        int n = Math.min(pts.size(), GestureDescription.getMaxStrokeCount());
+        for (int i = 0; i < n; i++) {
+            Path p = new Path();
+            p.moveTo(pts.get(i)[0], pts.get(i)[1]);
+            b.addStroke(new GestureDescription.StrokeDescription(p, 0, 40));
+        }
+        GestureResultCallback cb = new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription d) {
+                done.run();
+            }
+
+            @Override
+            public void onCancelled(GestureDescription d) {
+                done.run();
+            }
+        };
+        if (!dispatchGesture(b.build(), cb, null)) handler.postDelayed(done, 200);
+    }
+
     void drawShape(String key) {
         tryNewCanvas();
         handler.postDelayed(() -> {

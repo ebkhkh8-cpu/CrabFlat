@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
             refreshCloud();
         }
     };
-    private final View[] pages = new View[5];
+    private final View[] pages = new View[6];
     private SharedPreferences sp;
     private TextView status, devStatus;
     private Button rgbButton, devOffButton;
@@ -126,6 +126,8 @@ public class MainActivity extends Activity {
     private final Button[] acc3Buttons = new Button[ACC3_NAMES.length];
     private final Button[] dev3Buttons = new Button[DEV3_NAMES.length];
     private MineView mineView;
+    private View clickerPage;
+    private final java.util.ArrayList<View> extra = new java.util.ArrayList<>();
     private Button sleepButton;
     private SeaView seaView;
     private View minePage, seaPage, chessMenu;
@@ -171,7 +173,8 @@ public class MainActivity extends Activity {
         pages[1] = buildRoom();
         pages[2] = buildTama();
         pages[3] = buildGames();
-        pages[4] = buildSettings();
+        pages[4] = UtilsPage.build(this, sp);
+        pages[5] = buildSettings();
         for (View v : pages) content.addView(v);
         root.addView(content, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -818,12 +821,14 @@ public class MainActivity extends Activity {
 
         LinearLayout menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setGravity(Gravity.CENTER);
         menu.setPadding(dp(30), dp(20), dp(30), dp(20));
         TextView t = label("🎮 Во что играем?");
         t.setGravity(Gravity.CENTER);
         menu.addView(t);
         menu.addView(button("🍪 Ловить печеньки", v -> showGame(cookiePage)));
+        menu.addView(button("👆 Кликер Клод", v -> {
+            if (Tools.startClicker(this)) showGame(clickerPage);
+        }));
         menu.addView(button("♟ Шахматы", v -> showGame(chessMenu)));
         menu.addView(button("💣 Сапёр с Claude", v -> {
             mineView.again();
@@ -833,10 +838,19 @@ public class MainActivity extends Activity {
             seaView.again();
             showGame(seaPage);
         }));
-        gameMenu = menu;
+        final View[] more = new View[5];
+        String[] names = {"⭕ Крестики-нолики с Claude", "🐍 Змейка", "🔢 2048", "🃏 Память", "🐤 Flappy Клод"};
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            menu.addView(button(names[i], v -> showGame(more[idx])));
+        }
+        ScrollView msv = new ScrollView(this);
+        msv.addView(menu);
+        gameMenu = msv;
 
         gameView = new GameView(this, look, sp);
         cookiePage = gamePage(gameView);
+        clickerPage = gamePage(new ClickerView(this, look, sp));
         chessView = new ChessView(this);
         LinearLayout cp = gamePage(chessView);
         LinearLayout cr = new LinearLayout(this);
@@ -864,9 +878,17 @@ public class MainActivity extends Activity {
         sp2.addView(button("Заново (новая расстановка)", v -> seaView.again()));
         seaPage = sp2;
 
-        for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
+        more[0] = gamePage(new TicTacToeView(this));
+        more[1] = gamePage(new SnakeView(this, look, sp));
+        more[2] = gamePage(new G2048View(this, sp));
+        more[3] = gamePage(new MemoryView(this));
+        more[4] = gamePage(new FlappyView(this, look, sp));
+        for (View v : more) extra.add(v);
+
+        for (View v : new View[]{gameMenu, cookiePage, clickerPage, chessMenu, chessPage, minePage, seaPage}) {
             root.addView(v);
         }
+        for (View v : more) root.addView(v);
         showGame(gameMenu);
         return root;
     }
@@ -937,6 +959,8 @@ public class MainActivity extends Activity {
         for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
             if (v != null) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
         }
+        for (View v : extra) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
+        if (page != clickerPage) Tools.stopClicker(this);
         fadeIn(page);
     }
 
@@ -1231,15 +1255,17 @@ public class MainActivity extends Activity {
 
     private void openSettings() {
         gameView.pause();
+        Tools.stopClicker(this);
         for (int i = 0; i < pages.length; i++) {
-            pages[i].setVisibility(i == 4 ? View.VISIBLE : View.GONE);
+            pages[i].setVisibility(i == 5 ? View.VISIBLE : View.GONE);
         }
         island.select(-1);
-        fadeIn(pages[4]);
+        fadeIn(pages[5]);
     }
 
     private void setTab(int i) {
         gameView.pause();
+        if (i != 3) Tools.stopClicker(this);
         for (int k = 0; k < pages.length; k++) {
             pages[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
         }
@@ -1252,6 +1278,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         gameView.pause();
+        Tools.stopClicker(this);
         Account.save(this, sp);
         unregisterReceiver(battery);
     }

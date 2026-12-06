@@ -15,11 +15,11 @@ import java.util.function.IntConsumer;
 
 /** Нижняя панель в виде Dynamic Island: чёрная "таблетка", активная вкладка расширяется. */
 class IslandBar extends FrameLayout {
-    private static final String[] ICONS = {"🏠", "🦀", "🥚", "🎮"};
-    private static final String[] NAMES = {"Главная", "Комната", "Тамагочи", "Игры"};
+    private static final String[] ICONS = {"🏠", "🦀", "🥚", "🎮", "🧰"};
+    private static final String[] NAMES = {"Главная", "Комната", "Тамагочи", "Игры", "Утилиты"};
 
     private final LinearLayout island;
-    private final TextView[] items = new TextView[4];
+    private final TextView[] items = new TextView[5];
 
     IslandBar(Context c, int style, IntConsumer click) {
         super(c);
@@ -30,7 +30,7 @@ class IslandBar extends FrameLayout {
         bg.setStroke(Ui.dp(c, 1), style == Ui.GLASS ? 0x80FFFFFF : 0x26FFFFFF);
         island.setBackground(bg);
         island.setElevation(Ui.dp(c, 10));
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             final int idx = i;
             TextView t = new TextView(c);
             t.setGravity(Gravity.CENTER);
@@ -56,7 +56,7 @@ class IslandBar extends FrameLayout {
             cb.setInterpolator(new OvershootInterpolator(1.1f));
             TransitionManager.beginDelayedTransition(island, cb);
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             boolean on = i == index;
             TextView t = items[i];
             t.setText(on ? ICONS[i] + "  " + NAMES[i] : ICONS[i]);
