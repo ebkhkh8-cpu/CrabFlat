@@ -46,6 +46,7 @@ class Clawd:
         self.y = self.sh - self.h - 48
         self.tx, self.dir, self.happy, self.heart, self.drag = self.x, 1, 0, 0, None
         self.ph = 0
+        self.mt = self.mtime()
         self.cv.bind("<ButtonPress-1>", self.down)
         self.cv.bind("<B1-Motion>", self.move)
         self.cv.bind("<ButtonRelease-1>", self.up)
@@ -182,8 +183,18 @@ class Clawd:
         if 7 in acc:
             cv.create_oval(ox + 4.5 * C, oy + (-3.2 + bob) * C, ox + 10.5 * C, oy + (-2.2 + bob) * C, outline=YEL, width=3)
 
+    def mtime(self):
+        try:
+            return os.path.getmtime(SAVE)
+        except OSError:
+            return 0
+
     def tick(self):
         now = time.time()
+        if int(now * 25) % 50 == 0 and self.mtime() != self.mt:
+            self.mt = self.mtime()
+            n = load()
+            self.d["outfit"], self.d["acc"] = n.get("outfit", 0), n.get("acc", [])
         walk = False
         if not self.drag and now > self.happy:
             if abs(self.tx - self.x) < 3:
