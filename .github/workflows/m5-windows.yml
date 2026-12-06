@@ -47,6 +47,13 @@ jobs:
       - name: Build exe
         working-directory: windows
         run: pyinstaller --noconsole --onefile --name CrabFlat-M5-Flasher --collect-all esptool --add-data "crabflat_m5.bin;." flasher.py
+      - name: Build PC Clawd
+        working-directory: windows
+        run: pyinstaller --noconsole --onefile --name CrabFlat-PC clawd_pc.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrabFlat-PC-exe
+          path: windows/dist/CrabFlat-PC.exe
       - uses: actions/upload-artifact@v4
         with:
           name: CrabFlat-M5-Flasher-exe
