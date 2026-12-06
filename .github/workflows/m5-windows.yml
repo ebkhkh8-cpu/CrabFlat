@@ -1,0 +1,53 @@
+name: m5-windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'm5/**'
+      - 'windows/**'
+      - '.github/workflows/m5-windows.yml'
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio esptool==4.8.1
+      - name: Build firmware
+        run: cd m5 && pio run
+      - name: Merge into one image
+        run: |
+          B=m5/.pio/build/m5stick
+          BOOT=$(find ~/.platformio -name boot_app0.bin | head -1)
+          python -m esptool --chip esp32 merge_bin -o crabflat_m5.bin \
+            --flash_mode dio --flash_freq 40m --flash_size 8MB \
+            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BOOT 0x10000 $B/firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crabflat_m5-bin
+          path: crabflat_m5.bin
+
+  windows:
+    needs: firmware
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: crabflat_m5-bin
+          path: windows
+      - run: pip install pyinstaller esptool==4.8.1 pyserial
+      - name: Build exe
+        working-directory: windows
+        run: pyinstaller --noconsole --onefile --name CrabFlat-M5-Flasher --collect-all esptool --add-data "crabflat_m5.bin;." flasher.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrabFlat-M5-Flasher-exe
+          path: windows/dist/CrabFlat-M5-Flasher.exe
