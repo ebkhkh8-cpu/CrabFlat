@@ -19,7 +19,7 @@ final class Ui {
     static final int GLASS = 1;
     static int accent = 0xFFD97757;
     private static int background = 0, corners = 100;
-    static final String[] BACKGROUNDS = {"Как в стиле", "Океан", "Закат", "Лес", "Ночь", "Сакура"};
+    static final String[] BACKGROUNDS = {"Как в стиле", "Океан", "Закат", "Лес", "Ночь", "Сакура", "Новый год 🎄"};
 
     static void load(SharedPreferences sp) {
         accent = sp.getInt("ui_accent", 0xFFD97757);
@@ -48,7 +48,7 @@ final class Ui {
     static int[] backColors(int style) {
         int[][] set = {null, {0xFF04293A, 0xFF065A82, 0xFF1C7293}, {0xFF2D1B4E, 0xFF9B3D5A, 0xFFB8622E},
                 {0xFF0B2B1D, 0xFF1F5C3A, 0xFF3E6B2F}, {0xFF000000, 0xFF0A0A1F, 0xFF16163A},
-                {0xFF4A1C40, 0xFF8E3B6B, 0xFFC06C84}};
+                {0xFF4A1C40, 0xFF8E3B6B, 0xFFC06C84}, {0xFF0B1F3A, 0xFF1B3A66, 0xFF7B1E2B}};
         if (background > 0 && background < set.length) return set[background];
         return style == GLASS ? new int[]{0xFF0B2239, 0xFF3B2B6E, 0xFF8E3F66, 0xFF1B4B5A}
                 : new int[]{0xFF1A1412, 0xFF1A1412};

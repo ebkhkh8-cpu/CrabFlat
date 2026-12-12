@@ -54,7 +54,10 @@ public class CrabLook {
     public static final int JETPACK = 512, DIAMOND = 1024, SABER = 2048, FIRE = 4096, RAINBOW = 8192;
     public static final int HEAD2 = PROP | COWBOY | DIAMOND;
     public static final int DEV2_MASK = JETPACK | DIAMOND | SABER | FIRE | RAINBOW;
-    public int acc2 = 0, acc3 = 0;
+    public int acc2 = 0, acc3 = 0, acc4 = 0;
+    public static final int ELF = 1, ANTLERS = 2, ICECROWN = 4, MITTENS = 8, EARMUFFS = 16, CANDY = 32,
+            GARLAND = 64, GIFT = 128, STAR = 256, CARROT = 512, FLAKES = 1024, XSOCKS = 2048;
+    public static final int HEAD4 = ELF | ANTLERS | ICECROWN | EARMUFFS | STAR;
     public static final int SAILOR = 1, BEANIE = 2, BERET = 4, GLASSES3D = 8, FANGS = 16,
             DIZZY = 32, HEADSET = 64, PEARLS = 128, UMBRELLA = 256;
     public static final int D_DRAGON = 512, D_GALAXY = 1024, D_LIGHTNING = 2048, D_ROBOT = 4096;
@@ -63,10 +66,16 @@ public class CrabLook {
     public int tieColor = 0, outfit = 0;   // outfit: 0 без костюма
     public static final String[] OUTFITS = {"Без костюма", "Чёрный деловой", "Синий деловой",
             "Серый деловой", "Смокинг", "Голубая пижама", "Розовая пижама", "Худи",
-            "Супергерой", "Доктор", "Спортивная форма", "Кимоно", "Рыцарь", "Космонавт"};
+            "Супергерой", "Доктор", "Спортивная форма", "Кимоно", "Рыцарь", "Космонавт",
+            "Свитер с оленем", "Свитер с ёлкой", "Свитер со снежинками", "Костюм Деда Мороза",
+            "Костюм снеговика", "Костюм эльфа"};
 
     public boolean has(int f) {
         return (acc & f) != 0;
+    }
+
+    public boolean has4(int f) {
+        return (acc4 & f) != 0;
     }
 
     public boolean has3(int f) {
@@ -80,6 +89,7 @@ public class CrabLook {
     public void copyFrom(CrabLook o) {
         acc2 = o.acc2;
         acc3 = o.acc3;
+        acc4 = o.acc4;
         color = o.color;
         acc = o.acc;
         flag = o.flag;
@@ -104,6 +114,7 @@ public class CrabLook {
         tieColor = sp.getInt("look_tie", 0);
         acc2 = sp.getInt("look_acc2", 0);
         acc3 = sp.getInt("look_acc3", 0);
+        acc4 = sp.getInt("look_acc4", 0);
         outfit = sp.getInt("look_outfit", 0);
     }
 
@@ -112,13 +123,13 @@ public class CrabLook {
                 .putInt("look_flag", flag).putBoolean("look_rgb", rgb)
                 .putInt("look_scarf", scarfColor).putInt("look_sock", sockColor)
                 .putInt("look_hat", hatColor).putString("look_name", name)
-                .putInt("look_tie", tieColor).putInt("look_acc2", acc2).putInt("look_acc3", acc3).putInt("look_outfit", outfit).apply();
+                .putInt("look_tie", tieColor).putInt("look_acc2", acc2).putInt("look_acc3", acc3).putInt("look_acc4", acc4).putInt("look_outfit", outfit).apply();
     }
 
     public String encode() {
         String n = name.replace(',', ' ').replace('\n', ' ');
         String raw = color + "," + acc + "," + flag + "," + (rgb ? 1 : 0) + ","
-                + scarfColor + "," + sockColor + "," + hatColor + "," + n + "," + tieColor + "," + outfit + "," + acc2 + "," + acc3;
+                + scarfColor + "," + sockColor + "," + hatColor + "," + n + "," + tieColor + "," + outfit + "," + acc2 + "," + acc3 + "," + acc4;
         try {
             return "CLAWD1:" + Base64.encodeToString(raw.getBytes("UTF-8"),
                     Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
@@ -147,6 +158,7 @@ public class CrabLook {
             }
             if (p.length >= 11) l.acc2 = Integer.parseInt(p[10]);
             if (p.length >= 12) l.acc3 = Integer.parseInt(p[11]);
+            if (p.length >= 13) l.acc4 = Integer.parseInt(p[12]);
             String n = p[7].trim();
             l.name = n.isEmpty() ? "Clawd" : (n.length() > 20 ? n.substring(0, 20) : n);
             return l;

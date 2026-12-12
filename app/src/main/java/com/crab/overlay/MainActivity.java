@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
     private static final int[] DEV3_FLAGS = {CrabLook.D_DRAGON, CrabLook.D_GALAXY, CrabLook.D_LIGHTNING,
             CrabLook.D_ROBOT};
     private final Button[] acc3Buttons = new Button[ACC3_NAMES.length];
+    private final Button[] acc4Buttons = new Button[Xmas.ACC4_NAMES.length];
     private final Button[] dev3Buttons = new Button[DEV3_NAMES.length];
     private MineView mineView;
     private View clickerPage;
@@ -176,6 +177,8 @@ public class MainActivity extends Activity {
         pages[4] = UtilsPage.build(this, sp);
         pages[5] = buildSettings();
         for (View v : pages) content.addView(v);
+        Xmas.snow = sp.getBoolean("snow", true);
+        content.addView(new SnowView(this));
         root.addView(content, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -699,7 +702,7 @@ public class MainActivity extends Activity {
         caption(l, "Цвет акцента");
         l.addView(swatchRow(c -> setUi("ui_accent", c == 0 ? 0xFFD97757 : c)));
         caption(l, "Фон");
-        choice(l, "ui_bg", 0, Ui.BACKGROUNDS, new int[]{0, 1, 2, 3, 4, 5});
+        choice(l, "ui_bg", 0, Ui.BACKGROUNDS, new int[]{0, 1, 2, 3, 4, 5, 6});
         caption(l, "Форма кнопок");
         choice(l, "ui_corners", 100, new String[]{"Круглые", "Мягкие", "Строгие"}, new int[]{100, 16, 4});
         caption(l, "Размер текста");
@@ -838,8 +841,9 @@ public class MainActivity extends Activity {
             seaView.again();
             showGame(seaPage);
         }));
-        final View[] more = new View[5];
-        String[] names = {"⭕ Крестики-нолики с Claude", "🐍 Змейка", "🔢 2048", "🃏 Память", "🐤 Flappy Клод"};
+        final View[] more = new View[7];
+        String[] names = {"⭕ Крестики-нолики с Claude", "🐍 Змейка", "🔢 2048", "🃏 Память", "🐤 Flappy Клод",
+                "🎯 Тир с Клодом", "🎄 Адвент-календарь"};
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             menu.addView(button(names[i], v -> showGame(more[idx])));
@@ -883,6 +887,8 @@ public class MainActivity extends Activity {
         more[2] = gamePage(new G2048View(this, sp));
         more[3] = gamePage(new MemoryView(this));
         more[4] = gamePage(new FlappyView(this, look, sp));
+        more[5] = gamePage(new ShootingView(this, look, sp));
+        more[6] = gamePage(Xmas.buildAdvent(this, sp, this::refresh));
         for (View v : more) extra.add(v);
 
         for (View v : new View[]{gameMenu, cookiePage, clickerPage, chessMenu, chessPage, minePage, seaPage}) {
@@ -956,7 +962,7 @@ public class MainActivity extends Activity {
     }
 
     private void showGame(View page) {
-        for (View v : new View[]{gameMenu, cookiePage, clickerPage, chessMenu, chessPage, minePage, seaPage}) {
+        for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
             if (v != null) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
         }
         for (View v : extra) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
@@ -1058,6 +1064,10 @@ public class MainActivity extends Activity {
 
         l.addView(label("👔 Костюмы и пижамы"));
         addGrid(l, CrabLook.OUTFITS, outfitButtons, i -> {
+            if (!Xmas.ownsOutfit(sp, i)) {
+                toast("Этот костюм откроется в адвент-календаре 🎄 (Игры → Адвент)");
+                return;
+            }
             look.outfit = i;
             refresh();
         });
@@ -1066,10 +1076,13 @@ public class MainActivity extends Activity {
         addGrid(l, ACC_NAMES, accButtons, i -> toggleAcc(ACC_FLAGS[i]));
         addGrid(l, ACC2_NAMES, acc2Buttons, i -> toggleAcc2(ACC2_FLAGS[i]));
         addGrid(l, ACC3_NAMES, acc3Buttons, i -> toggleAcc3(ACC3_FLAGS[i]));
+        l.addView(label("🎄 Новогодние (из адвент-календаря)"));
+        addGrid(l, Xmas.ACC4_NAMES, acc4Buttons, i -> toggleAcc4(Xmas.ACC4_FLAGS[i]));
         l.addView(button("Снять всё", v -> {
             look.acc = 0;
             look.acc2 = 0;
             look.acc3 = 0;
+            look.acc4 = 0;
             look.outfit = 0;
             refresh();
         }));
@@ -1169,6 +1182,25 @@ public class MainActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
+    private void toggleAcc4(int flag) {
+        if (!Xmas.ownsAcc(sp, flag)) {
+            toast("Это откроется в адвент-календаре 🎄 (Игры → Адвент)");
+            return;
+        }
+        if ((look.acc4 & flag) == 0) {
+            if ((flag & CrabLook.HEAD4) != 0) {
+                look.acc &= ~HEAD;
+                look.acc2 &= ~CrabLook.HEAD2;
+                look.acc3 &= ~CrabLook.HEAD3;
+                look.acc4 &= ~CrabLook.HEAD4;
+            }
+            look.acc4 |= flag;
+        } else {
+            look.acc4 &= ~flag;
+        }
+        refresh();
+    }
+
     private void toggleAcc3(int flag) {
         if ((look.acc3 & flag) == 0) {
             if ((flag & CrabLook.HEAD3) != 0) {
@@ -1227,6 +1259,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < acc3Buttons.length; i++) {
             Ui.button(acc3Buttons[i], uiStyle, look.has3(ACC3_FLAGS[i]));
         }
+        for (int i = 0; i < acc4Buttons.length; i++) {
+            acc4Buttons[i].setText((Xmas.ownsAcc(sp, Xmas.ACC4_FLAGS[i]) ? "" : "🔒 ") + Xmas.ACC4_NAMES[i]);
+            Ui.button(acc4Buttons[i], uiStyle, look.has4(Xmas.ACC4_FLAGS[i]));
+        }
         for (int i = 0; i < dev3Buttons.length; i++) {
             Ui.button(dev3Buttons[i], uiStyle, look.has3(DEV3_FLAGS[i]));
         }
@@ -1240,6 +1276,7 @@ public class MainActivity extends Activity {
             Ui.button(toggleButtons[i], uiStyle, sp.getBoolean(TOGGLES[i], false));
         }
         for (int i = 0; i < outfitButtons.length; i++) {
+            outfitButtons[i].setText((Xmas.ownsOutfit(sp, i) ? "" : "🔒 ") + CrabLook.OUTFITS[i]);
             Ui.button(outfitButtons[i], uiStyle, look.outfit == i);
         }
         if (roomCrab != null) roomCrab.invalidate();

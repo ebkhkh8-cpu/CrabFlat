@@ -169,6 +169,7 @@ public class CrabPainter {
         if (look.has3(CrabLook.HEADSET)) headset(bob);
         if (look.has3(CrabLook.PEARLS)) pearls(bob);
         if (look.has3(CrabLook.UMBRELLA)) umbrella(bob);
+        xmasAcc(look, bob);
         if (look.has3(CrabLook.D_LIGHTNING)) lightning(bob);
         if (look.has3(CrabLook.D_ROBOT)) robotEyes(bob);
     }
@@ -511,7 +512,8 @@ public class CrabPainter {
         int o = look.outfit;
         int[] main = {0, 0xFF212121, 0xFF1A2A5E, 0xFF6B7078, 0xFF0D0D0D, 0xFF7EC8F2,
                 0xFFF8A5C2, 0xFF5E8C61, 0xFF1565C0, 0xFFF5F5F5, 0xFFD32F2F,
-                0xFFAD1457, 0xFF90A4AE, 0xFFECEFF1};
+                0xFFAD1457, 0xFF90A4AE, 0xFFECEFF1,
+                0xFFB71C1C, 0xFF1B5E20, 0xFF1565C0, 0xFFC62828, 0xFFFAFAFA, 0xFF2E7D32};
         if (o < 0 || o >= main.length) return;
         int col = main[o];
         // штаны закрывают ногу целиком, от тела до самой ступни, и при ходьбе тоже
@@ -587,6 +589,8 @@ public class CrabPainter {
             rc(p, 7.3f, 4.2f + bob, 0.4f, 1.8f);
             p.setColor(0xFF546E7A);
             for (int i = 0; i < 5; i++) dot(0xFF546E7A, 3.2f + i * 2.2f, 5.6f + bob, 0.22f);
+        } else if (o >= 14) {             // новогодние наряды
+            xmasOutfit(o, bob);
         } else if (o == 13) {              // космонавт
             p.setColor(0xFFFF6D00);
             rc(p, 2, 5.2f + bob, 11, 0.5f);
@@ -855,5 +859,126 @@ public class CrabPainter {
         p.setColor(0xFF90A4AE);
         rc(p, 7.4f, bob - 1.6f, 0.2f, 1.7f);
         dot((SystemClock.uptimeMillis() / 400) % 2 == 0 ? 0xFFFF1744 : 0xFF880E4F, 7.5f, bob - 1.8f, 0.4f);
+    }
+
+    // ---------- новогодняя коллекция
+    private void xmasOutfit(int o, float bob) {
+        if (o == 14) {                     // свитер с оленем
+            p.setColor(0xFFFFFFFF);
+            rc(p, 2, 4.5f + bob, 11, 0.35f);
+            p.setColor(0xFF6D4C41);
+            poly(p, 6.5f, 4.95f + bob, 8.5f, 4.95f + bob, 7.5f, 6 + bob);
+            dot(0xFFE53935, 7.5f, 5.85f + bob, 0.22f);
+        } else if (o == 15) {              // свитер с ёлкой
+            p.setColor(0xFF66BB6A);
+            poly(p, 7.5f, 4.3f + bob, 6.4f, 5.9f + bob, 8.6f, 5.9f + bob);
+            dot(0xFFFFD600, 7.5f, 4.3f + bob, 0.2f);
+            p.setColor(0xFFFFFFFF);
+            rc(p, 2, 4.2f + bob, 11, 0.3f);
+        } else if (o == 16) {              // свитер со снежинками
+            p.setColor(0xFFFFFFFF);
+            rc(p, 2, 4.8f + bob, 11, 0.3f);
+            for (int i = 0; i < 5; i++) dot(0xFFFFFFFF, 3.3f + i * 2.1f, 5.5f + bob, 0.25f);
+        } else if (o == 17) {              // Дед Мороз
+            p.setColor(0xFFFFFFFF);
+            rc(p, 2, 4.2f + bob, 11, 0.45f);
+            p.setColor(0xFF212121);
+            rc(p, 2, 5.2f + bob, 11, 0.7f);
+            p.setColor(0xFFFFD600);
+            rc(p, 7, 5.1f + bob, 1, 0.9f);
+        } else if (o == 18) {              // снеговик
+            for (int i = 0; i < 3; i++) dot(0xFF212121, 7.5f, 4.5f + i * 0.7f + bob, 0.2f);
+            p.setColor(0xFFFF7043);
+            rc(p, 3.3f, 5.3f + bob, 1.2f, 0.3f);
+        } else {                           // эльф
+            p.setColor(0xFFD32F2F);
+            rc(p, 2, 4.2f + bob, 11, 0.4f);
+            p.setColor(0xFFFFD600);
+            for (int i = 0; i < 5; i++) dot(0xFFFFD600, 3.3f + i * 2.1f, 5.4f + bob, 0.25f);
+        }
+    }
+
+    private void xmasAcc(CrabLook look, float bob) {
+        long t = SystemClock.uptimeMillis();
+        if (look.has4(CrabLook.XSOCKS)) {
+            for (int c : new int[]{3, 5, 9, 11}) {
+                p.setColor(0xFFD32F2F);
+                rc(p, c, 6.2f, 1, 0.4f);
+                p.setColor(0xFFFFFFFF);
+                rc(p, c, 6.6f, 1, 0.4f);
+            }
+        }
+        if (look.has4(CrabLook.ELF)) {
+            p.setColor(0xFF2E7D32);
+            poly(p, 3.5f, bob + 0.2f, 7.5f, bob - 3f, 11.5f, bob + 0.2f);
+            p.setColor(0xFFD32F2F);
+            rc(p, 3.3f, bob - 0.3f, 8.4f, 0.6f);
+            dot(0xFFFFD600, 7.5f, bob - 3.2f, 0.5f);
+        }
+        if (look.has4(CrabLook.ANTLERS)) {
+            st.setColor(0xFF6D4C41);
+            st.setStrokeWidth(cell * 0.4f);
+            cv.drawLine(X(4.5f), Y(bob), X(3.5f), Y(bob - 2f), st);
+            cv.drawLine(X(3.9f), Y(bob - 1f), X(2.6f), Y(bob - 1.6f), st);
+            cv.drawLine(X(10.5f), Y(bob), X(11.5f), Y(bob - 2f), st);
+            cv.drawLine(X(11.1f), Y(bob - 1f), X(12.4f), Y(bob - 1.6f), st);
+        }
+        if (look.has4(CrabLook.ICECROWN)) {
+            p.setColor(0xFFB3E5FC);
+            rc(p, 4, bob - 1.0f, 7, 1.0f);
+            poly(p, 4, bob - 1.0f, 4.7f, bob - 2.3f, 5.4f, bob - 1.0f);
+            poly(p, 6.6f, bob - 1.0f, 7.5f, bob - 2.8f, 8.4f, bob - 1.0f);
+            poly(p, 9.6f, bob - 1.0f, 10.3f, bob - 2.3f, 11, bob - 1.0f);
+            dot(0xFFFFFFFF, 7.5f, bob - 0.5f, 0.2f);
+        }
+        if (look.has4(CrabLook.EARMUFFS)) {
+            p.setColor(0xFF880E4F);
+            rc(p, 2.4f, bob - 0.4f, 10.2f, 0.4f);
+            dot(0xFFE91E63, 2.2f, 2.3f + bob, 1.0f);
+            dot(0xFFE91E63, 12.8f, 2.3f + bob, 1.0f);
+        }
+        if (look.has4(CrabLook.STAR)) {
+            p.setColor(0xFFFFD600);
+            poly(p, 7.5f, bob - 2.8f, 8.0f, bob - 1.6f, 9.1f, bob - 1.6f, 8.2f, bob - 0.9f, 8.5f, bob + 0.1f,
+                    7.5f, bob - 0.5f, 6.5f, bob + 0.1f, 6.8f, bob - 0.9f, 5.9f, bob - 1.6f, 7.0f, bob - 1.6f);
+        }
+        if (look.has4(CrabLook.MITTENS)) {
+            dot(0xFFD32F2F, 1.0f, 4.1f + bob, 0.9f);
+            dot(0xFFD32F2F, 14.0f, 4.1f + bob, 0.9f);
+        }
+        if (look.has4(CrabLook.CANDY)) {
+            p.setColor(0xFFFFFFFF);
+            rc(p, 14.4f, 3.6f + bob, 0.5f, 2.8f);
+            rc(p, 13.9f, 3.3f + bob, 1.0f, 0.5f);
+            p.setColor(0xFFD32F2F);
+            rc(p, 14.4f, 4.2f + bob, 0.5f, 0.4f);
+            rc(p, 14.4f, 5.1f + bob, 0.5f, 0.4f);
+        }
+        if (look.has4(CrabLook.GARLAND)) {
+            int[] cols = {0xFFFF1744, 0xFFFFEA00, 0xFF00E676, 0xFF2979FF};
+            st.setColor(0xFF2E7D32);
+            st.setStrokeWidth(cell * 0.12f);
+            cv.drawLine(X(2.5f), Y(5.2f + bob), X(12.5f), Y(5.5f + bob), st);
+            for (int i = 0; i < 7; i++) {
+                dot(cols[(int) ((t / 400 + i) % 4)], 2.8f + i * 1.5f, 5.3f + bob + (i % 2) * 0.25f, 0.28f);
+            }
+        }
+        if (look.has4(CrabLook.GIFT)) {
+            p.setColor(0xFFD32F2F);
+            rc(p, 12.6f, 5.2f, 1.8f, 1.6f);
+            p.setColor(0xFFFFD600);
+            rc(p, 13.3f, 5.2f, 0.4f, 1.6f);
+            rc(p, 12.6f, 5.9f, 1.8f, 0.3f);
+        }
+        if (look.has4(CrabLook.CARROT)) {
+            p.setColor(0xFFFF7043);
+            poly(p, 7.0f, 3.5f + bob, 8.0f, 3.5f + bob, 7.5f, 4.7f + bob);
+        }
+        if (look.has4(CrabLook.FLAKES)) {
+            for (int i = 0; i < 6; i++) {
+                double a = t / 900.0 + i * 1.047;
+                dot(0xFFFFFFFF, 7.5f + (float) Math.cos(a) * 7.2f, 2.8f + (float) Math.sin(a) * 3.6f + bob, 0.28f);
+            }
+        }
     }
 }
