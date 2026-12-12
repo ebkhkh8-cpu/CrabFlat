@@ -699,6 +699,22 @@ public class MainActivity extends Activity {
 
     private void buildEditor(LinearLayout l) {
         l.addView(label("🎨 Редактор интерфейса"));
+        l.addView(button("🎄 Новогодний интерфейс", v -> {
+            sp.edit().putInt("ui_bg", 6).putInt("ui_accent", 0xFFD32F2F).putBoolean("snow", true).apply();
+            reopenSettings();
+        }));
+        l.addView(button(sp.getBoolean("snow", true) ? "❄ Снег: включён (нажми, чтобы выключить)"
+                : "❄ Снег: выключен (нажми, чтобы включить)", v -> {
+            boolean on = !sp.getBoolean("snow", true);
+            sp.edit().putBoolean("snow", on).apply();
+            Xmas.snow = on;
+            if (Xmas.snowView != null) Xmas.snowView.invalidate();
+            reopenSettings();
+        }));
+        l.addView(button("Обычный интерфейс (убрать новогодний)", v -> {
+            sp.edit().putInt("ui_bg", 0).putInt("ui_accent", 0xFFD97757).apply();
+            reopenSettings();
+        }));
         caption(l, "Цвет акцента");
         l.addView(swatchRow(c -> setUi("ui_accent", c == 0 ? 0xFFD97757 : c)));
         caption(l, "Фон");
@@ -962,7 +978,7 @@ public class MainActivity extends Activity {
     }
 
     private void showGame(View page) {
-        for (View v : new View[]{gameMenu, cookiePage, chessMenu, chessPage, minePage, seaPage}) {
+        for (View v : new View[]{gameMenu, cookiePage, clickerPage, chessMenu, chessPage, minePage, seaPage}) {
             if (v != null) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
         }
         for (View v : extra) v.setVisibility(v == page ? View.VISIBLE : View.GONE);
@@ -1260,7 +1276,7 @@ public class MainActivity extends Activity {
             Ui.button(acc3Buttons[i], uiStyle, look.has3(ACC3_FLAGS[i]));
         }
         for (int i = 0; i < acc4Buttons.length; i++) {
-            acc4Buttons[i].setText((Xmas.ownsAcc(sp, Xmas.ACC4_FLAGS[i]) ? "" : "🔒 ") + Xmas.ACC4_NAMES[i]);
+            acc4Buttons[i].setText(Xmas.ownsAcc(sp, Xmas.ACC4_FLAGS[i]) ? Xmas.ACC4_NAMES[i] : "🔒 ???");
             Ui.button(acc4Buttons[i], uiStyle, look.has4(Xmas.ACC4_FLAGS[i]));
         }
         for (int i = 0; i < dev3Buttons.length; i++) {
@@ -1276,7 +1292,7 @@ public class MainActivity extends Activity {
             Ui.button(toggleButtons[i], uiStyle, sp.getBoolean(TOGGLES[i], false));
         }
         for (int i = 0; i < outfitButtons.length; i++) {
-            outfitButtons[i].setText((Xmas.ownsOutfit(sp, i) ? "" : "🔒 ") + CrabLook.OUTFITS[i]);
+            outfitButtons[i].setText(Xmas.ownsOutfit(sp, i) ? CrabLook.OUTFITS[i] : "🔒 ???");
             Ui.button(outfitButtons[i], uiStyle, look.outfit == i);
         }
         if (roomCrab != null) roomCrab.invalidate();
